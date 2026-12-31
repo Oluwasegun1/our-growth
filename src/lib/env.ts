@@ -16,8 +16,14 @@ function normalizeOrigin(raw: string | undefined): string | undefined {
 }
 
 function resolveDefaultAppUrl(): string {
+  const netlifyUrl =
+    process.env.NETLIFY === "true"
+      ? normalizeOrigin(process.env.URL) ||
+        normalizeOrigin(process.env.DEPLOY_PRIME_URL)
+      : undefined;
   return (
     normalizeOrigin(process.env.NEXT_PUBLIC_APP_URL) ||
+    netlifyUrl ||
     normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL) ||
     normalizeOrigin(process.env.VERCEL_URL) ||
     "http://localhost:3000"

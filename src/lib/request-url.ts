@@ -1,19 +1,41 @@
 import { headers } from "next/headers";
 import { getPublicEnv } from "@/lib/env";
 
+function isLocalOrigin(origin: string): boolean {
+  try {
+    const { hostname } = new URL(origin);
+    return (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1" ||
+      hostname === "[::1]"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getFirstHeaderValue(value: string | null): string | undefined {
+  const first = value?.split(",")[0]?.trim();
+  return first || undefined;
+}
+
 /**
  * Resolves the canonical origin URL for links sent in emails/redirects.
- * Automatically adapts to the active deployment host (Vercel, custom domain,
- * preview deployments, or localhost) when called inside a Server Action or Route Handler.
+ * Automatically adapts to the active deployment host (Netlify, Vercel, custom
+ * domain, preview deployments, or localhost) when called inside a Server
+ * Action or Route Handler.
  */
 export async function getRequestAppUrl(): Promise<string> {
   let requestOrigin: string | undefined;
   try {
     const h = await headers();
-    const host = h.get("x-forwarded-host") || h.get("host");
+    const host =
+      getFirstHeaderValue(h.get("x-forwarded-host")) ||
+      getFirstHeaderValue(h.get("host"));
     if (host) {
       const proto =
-        h.get("x-forwarded-proto") ||
+        getFirstHeaderValue(h.get("x-forwarded-proto")) ||
         (host.startsWith("localhost") || host.startsWith("127.0.0.1")
           ? "http"
           : "https");
@@ -28,13 +50,8 @@ export async function getRequestAppUrl(): Promise<string> {
   if (explicit) {
     try {
       const explicitOrigin = new URL(explicit).origin;
-      const explicitIsLocal =
-        explicitOrigin.includes("localhost") ||
-        explicitOrigin.includes("127.0.0.1");
-      const requestIsLocal =
-        !requestOrigin ||
-        requestOrigin.includes("localhost") ||
-        requestOrigin.includes("127.0.0.1");
+      const explicitIsLocal = isLocalOrigin(explicitOrigin);
+      const requestIsLocal = !requestOrigin || isLocalOrigin(requestOrigin);
 
       if (!explicitIsLocal || requestIsLocal) {
         return explicitOrigin;
@@ -44,5 +61,13 @@ export async function getRequestAppUrl(): Promise<string> {
     }
   }
 
-  return requestOrigin || getPublicEnv().NEXT_PUBLIC_APP_URL;
+  const fallbackOrigin = getPublicEnv().NEXT_PUBLIC_APP_URL;
+  if (requestOrigin && !isLocalOrigin(requestOrigin)) {
+    return requestOrigin;
+  }
+  if (!isLocalOrigin(fallbackOrigin)) {
+    return fallbackOrigin;
+  }
+
+  return requestOrigin || fallbackOrigin;
 }
