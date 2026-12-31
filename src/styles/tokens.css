@@ -1,0 +1,47 @@
+/* Our Growth — Core Design Tokens (Spacing, Shape, Elevation, Motion, Layout) */
+
+:root {
+  /* 4px Base Spacing Scale */
+  --space-1: 0.25rem;   /* 4px */
+  --space-2: 0.5rem;    /* 8px */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.25rem;   /* 20px */
+  --space-6: 1.5rem;    /* 24px */
+  --space-8: 2rem;      /* 32px */
+  --space-10: 2.5rem;   /* 40px */
+  --space-12: 3rem;     /* 48px */
+  --space-16: 4rem;     /* 64px */
+
+  /* Layout Rhythm */
+  --gutter-mobile: 1rem;     /* 16px */
+  --gutter-tablet: 1.5rem;   /* 24px */
+  --gutter-desktop: 2rem;    /* 32px */
+  --reading-width: 45rem;    /* 720px */
+  --touch-target: 2.75rem;   /* 44px */
+
+  /* Restrained Shape / Radius System */
+  --radius-control: 0.375rem; /* 6px — small controls */
+  --radius-input: 0.5rem;     /* 8px — inputs & buttons */
+  --radius-card: 0.75rem;     /* 12px — standard cards */
+  --radius-panel: 1rem;       /* 16px — large panels */
+  --radius-sheet: 1.25rem;    /* 20px — bottom sheets */
+  --radius-pill: 9999px;      /* full pills */
+  --radius: var(--radius-input);
+
+  /* Elevation (Borders preferred over shadows) */
+  --shadow-none: none;
+  --shadow-popover: 0 4px 16px -2px rgb(34 31 46 / 0.08), 0 1px 3px 0 rgb(34 31 46 / 0.05);
+  --shadow-dialog: 0 12px 32px -4px rgb(34 31 46 / 0.12), 0 2px 6px -1px rgb(34 31 46 / 0.06);
+
+  /* Restrained Motion (150ms - 220ms) */
+  --duration-fast: 150ms;
+  --duration-normal: 180ms;
+  --duration-slow: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.dark {
+  --shadow-popover: 0 6px 20px -2px rgb(0 0 0 / 0.36), 0 1px 3px 0 rgb(0 0 0 / 0.24);
+  --shadow-dialog: 0 16px 40px -4px rgb(0 0 0 / 0.48), 0 2px 8px -1px rgb(0 0 0 / 0.32);
+}

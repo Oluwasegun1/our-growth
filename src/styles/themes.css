@@ -1,0 +1,133 @@
+/* Our Growth — Official Light & Dark Theme Palette */
+
+:root {
+  /* Light Theme */
+  --background: #faf7f2;
+  --surface: #ffffff;
+  --surface-subtle: #f3efe8;
+  --surface-elevated: #ffffff;
+
+  --border: #e7e1d8;
+  --border-strong: #d5cec3;
+
+  --text-primary: #221f2e;
+  --text-secondary: #625d70;
+  --text-muted: #898393;
+
+  --primary: #3b3a7a;
+  --primary-hover: #302f68;
+  --primary-subtle: #ecebfa;
+  --primary-foreground: #ffffff;
+
+  --accent: #a4512f;
+  --accent-subtle: #f5eae4;
+  --accent-foreground: #ffffff;
+
+  --success: #2f6b4f;
+  --success-subtle: #e8f2eb;
+  --success-foreground: #ffffff;
+
+  --warning: #855700;
+  --warning-subtle: #f7f0df;
+  --warning-foreground: #ffffff;
+
+  --danger: #a23f3f;
+  --danger-subtle: #f8eaea;
+  --danger-foreground: #ffffff;
+
+  --focus-ring: #7774b9;
+
+  /* Semantic Aliases for Tailwind & shadcn/ui compatibility */
+  --line: var(--border);
+  --ink: var(--text-primary);
+  --muted-ink: var(--text-secondary);
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface-elevated);
+  --popover-foreground: var(--text-primary);
+  --secondary: var(--surface-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-subtle);
+  --muted-foreground: var(--text-secondary);
+  --input: var(--border);
+  --ring: var(--focus-ring);
+
+  --primary-soft: var(--primary-subtle);
+  --accent-soft: var(--accent-subtle);
+  --done: var(--success);
+  --done-soft: var(--success-subtle);
+  --done-foreground: var(--success-foreground);
+  --attention: var(--warning);
+  --attention-soft: var(--warning-subtle);
+  --attention-foreground: var(--warning-foreground);
+  --destructive: var(--danger);
+  --destructive-soft: var(--danger-subtle);
+  --destructive-foreground: var(--danger-foreground);
+}
+
+.dark {
+  /* Dark Theme */
+  --background: #15141c;
+  --surface: #1f1d29;
+  --surface-subtle: #262432;
+  --surface-elevated: #2b2838;
+
+  --border: #343142;
+  --border-strong: #484457;
+
+  --text-primary: #f2eff7;
+  --text-secondary: #b3aec2;
+  --text-muted: #898397;
+
+  --primary: #b3b1f0;
+  --primary-hover: #c4c2f5;
+  --primary-subtle: #302e4c;
+  --primary-foreground: #15141c;
+
+  --accent: #e59b78;
+  --accent-subtle: #3a2928;
+  --accent-foreground: #15141c;
+
+  --success: #7fc8a2;
+  --success-subtle: #20372d;
+  --success-foreground: #15141c;
+
+  --warning: #e0b45c;
+  --warning-subtle: #3a3020;
+  --warning-foreground: #15141c;
+
+  --danger: #e58a8a;
+  --danger-subtle: #3b252b;
+  --danger-foreground: #15141c;
+
+  --focus-ring: #b3b1f0;
+
+  /* Semantic Aliases */
+  --line: var(--border);
+  --ink: var(--text-primary);
+  --muted-ink: var(--text-secondary);
+  --foreground: var(--text-primary);
+  --card: var(--surface);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface-elevated);
+  --popover-foreground: var(--text-primary);
+  --secondary: var(--surface-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-subtle);
+  --muted-foreground: var(--text-secondary);
+  --input: var(--border);
+  --ring: var(--focus-ring);
+
+  --primary-soft: var(--primary-subtle);
+  --accent-soft: var(--accent-subtle);
+  --done: var(--success);
+  --done-soft: var(--success-subtle);
+  --done-foreground: var(--success-foreground);
+  --attention: var(--warning);
+  --attention-soft: var(--warning-subtle);
+  --attention-foreground: var(--warning-foreground);
+  --destructive: var(--danger);
+  --destructive-soft: var(--danger-subtle);
+  --destructive-foreground: var(--danger-foreground);
+}

@@ -1,0 +1,63 @@
+/* Our Growth — Typography Scale (Newsreader + Figtree) */
+
+@layer utilities {
+  .type-display {
+    font-family: var(--font-newsreader), ui-serif, Georgia, serif;
+    font-size: 2.25rem; /* 36px */
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 500;
+  }
+
+  .type-h1 {
+    font-family: var(--font-newsreader), ui-serif, Georgia, serif;
+    font-size: 1.9375rem; /* 31px */
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    font-weight: 500;
+  }
+
+  .type-h2 {
+    font-family: var(--font-newsreader), ui-serif, Georgia, serif;
+    font-size: 1.5625rem; /* 25px */
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    font-weight: 500;
+  }
+
+  .type-h3 {
+    font-family: var(--font-newsreader), ui-serif, Georgia, serif;
+    font-size: 1.25rem; /* 20px */
+    line-height: 1.35;
+    letter-spacing: -0.005em;
+    font-weight: 500;
+  }
+
+  .type-body-lg {
+    font-family: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+    font-size: 1rem; /* 16px */
+    line-height: 1.6;
+    font-weight: 400;
+  }
+
+  .type-body {
+    font-family: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.875rem; /* 14px */
+    line-height: 1.55;
+    font-weight: 400;
+  }
+
+  .type-caption {
+    font-family: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.8125rem; /* 13px */
+    line-height: 1.45;
+    font-weight: 400;
+  }
+
+  .type-editorial {
+    font-family: var(--font-newsreader), ui-serif, Georgia, serif;
+    font-size: 1.0625rem; /* 17px */
+    line-height: 1.7;
+    font-weight: 400;
+  }
+}
