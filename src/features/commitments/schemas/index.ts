@@ -3,15 +3,22 @@ import {
   categoryEnum,
   optionalTime,
   optionalUuid,
+  ownershipSchema,
   recurrenceShape,
+  refineOwnershipVisibility,
   refineRecurrence,
   reminderEnum,
   requiredDate,
+  uuidList,
   visibilitySchema,
 } from "@/features/quick-actions/schemas/shared";
 
 export const commitmentSchema = z
   .object({
+    ownership: ownershipSchema,
+    participantIds: uuidList,
+    responsibleMode: z.enum(["user", "shared"]),
+    responsibleUserId: optionalUuid,
     title: z
       .string()
       .trim()
@@ -20,6 +27,7 @@ export const commitmentSchema = z
     description: z.string().trim().max(2000, "Keep this under 2000 characters."),
     category: categoryEnum,
     goalId: optionalUuid,
+    projectId: optionalUuid,
     scheduledDate: requiredDate("Choose the date for this commitment."),
     scheduledTime: optionalTime,
     durationMinutes: z.string(),
@@ -27,6 +35,9 @@ export const commitmentSchema = z
     visibility: visibilitySchema,
     ...recurrenceShape,
   })
-  .superRefine((v, ctx) => refineRecurrence(v, ctx));
+  .superRefine((v, ctx) => {
+    refineRecurrence(v, ctx);
+    refineOwnershipVisibility(v, ctx);
+  });
 
 export type CommitmentValues = z.input<typeof commitmentSchema>;

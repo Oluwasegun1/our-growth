@@ -5,6 +5,7 @@ import {
   listGoalOptionsAction,
   listMemberOptionsAction,
   listProjectOptionsAction,
+  listSavingsGoalOptionsAction,
 } from "@/features/quick-actions/actions/lookups";
 import type { ActionResult } from "@/features/quick-actions/types/quick-actions";
 
@@ -34,5 +35,12 @@ export function useMemberOptions() {
   return useQuery({
     queryKey: ["lookups", "members"],
     queryFn: () => unwrap(listMemberOptionsAction()),
+  });
+}
+
+export function useSavingsGoalOptions() {
+  return useQuery({
+    queryKey: ["lookups", "savings_goals"],
+    queryFn: () => unwrap(listSavingsGoalOptionsAction()),
   });
 }

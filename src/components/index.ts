@@ -94,6 +94,12 @@ export {
   type VisibilityControlProps,
 } from "@/components/shared/visibility-control";
 export {
+  PersonSelector,
+  type PersonSelectorProps,
+  type OwnershipScopeValue,
+  type ResponsibilityAssignment,
+} from "@/components/shared/person-selector";
+export {
   HealthChip,
   type HealthChipProps,
 } from "@/components/shared/health-chip";

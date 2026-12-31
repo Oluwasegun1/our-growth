@@ -9,6 +9,8 @@ import type {
 export interface MemberOption {
   id: string;
   name: string;
+  initials: string;
+  avatarUrl: string | null;
   isSelf: boolean;
 }
 
@@ -54,6 +56,30 @@ export async function listProjectOptionsAction(): Promise<
   };
 }
 
+export async function listSavingsGoalOptionsAction(): Promise<
+  ActionResult<SelectOption[]>
+> {
+  const resolved = await getActionContext();
+  if (!resolved.ok) return { ok: false, error: resolved.error };
+  const { supabase, workspaceId } = resolved.ctx;
+
+  const { data, error } = await supabase
+    .from("savings_goals")
+    .select("id, name, currency, target_amount")
+    .eq("workspace_id", workspaceId)
+    .neq("status", "cancelled")
+    .order("created_at", { ascending: false });
+
+  if (error) return { ok: false, error: error.message };
+  return {
+    ok: true,
+    data: (data ?? []).map((sg) => ({
+      value: sg.id,
+      label: `${sg.name} (${sg.currency} ${Number(sg.target_amount).toLocaleString()})`,
+    })),
+  };
+}
+
 export async function listMemberOptionsAction(): Promise<
   ActionResult<MemberOption[]>
 > {
@@ -64,13 +90,16 @@ export async function listMemberOptionsAction(): Promise<
   const { data: members, error } = await supabase
     .from("workspace_members")
     .select("user_id")
-    .eq("workspace_id", workspaceId);
+    .eq("workspace_id", workspaceId)
+    .eq("status", "active")
+    .order("joined_at", { ascending: true });
+
   if (error) return { ok: false, error: error.message };
 
   const ids = (members ?? []).map((m) => m.user_id);
   const { data: profiles } = await supabase
     .from("profiles")
-    .select("id, display_name, email")
+    .select("id, display_name, initials, avatar_url, email")
     .in("id", ids);
 
   return {
@@ -80,6 +109,8 @@ export async function listMemberOptionsAction(): Promise<
       return {
         id,
         name: p?.display_name || p?.email?.split("@")[0] || "Partner",
+        initials: p?.initials || "OG",
+        avatarUrl: p?.avatar_url ?? null,
         isSelf: id === userId,
       };
     }),

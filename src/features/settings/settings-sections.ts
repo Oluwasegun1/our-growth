@@ -4,6 +4,7 @@ import {
   Palette,
   ShieldCheck,
   User,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -18,8 +19,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
   {
     label: "Profile",
     href: "/settings/profile",
-    description: "Display name, initials, and partner workspace details.",
+    description: "Display name, initials, and timezone preferences.",
     icon: User,
+  },
+  {
+    label: "People & workspace",
+    href: "/people",
+    description:
+      "Workspace members, partner invitations, and collaboration history.",
+    icon: Users,
   },
   {
     label: "Appearance",

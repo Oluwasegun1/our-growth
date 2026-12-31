@@ -3,21 +3,23 @@
 import { InputField } from "@/components/forms/input-field";
 import { TextAreaField } from "@/components/forms/textarea-field";
 import { DatePicker } from "@/components/forms/date-picker";
+import { PersonSelector } from "@/components/shared/person-selector";
 import { createPrayerSessionAction } from "@/features/prayer/actions";
 import { prayerSchema } from "@/features/prayer/schemas";
 import {
   FormActions,
   FormError,
-  OptionalSection,
-  ParticipantsField,
   RequiredNote,
   VisibilityField,
 } from "@/features/quick-actions/components/form-fields";
 import { useCreationForm } from "@/features/quick-actions/hooks/use-creation-form";
+import { useMemberOptions } from "@/features/quick-actions/hooks/use-lookups";
 import { todayIsoDate } from "@/features/quick-actions/schemas/shared";
 import type { CreationFormProps } from "@/features/quick-actions/types/quick-actions";
 
 export function PrayerForm({ onSuccess, onCancel }: CreationFormProps) {
+  const members = useMemberOptions();
+
   const f = useCreationForm({
     schema: prayerSchema,
     defaults: () => ({
@@ -25,22 +27,36 @@ export function PrayerForm({ onSuccess, onCancel }: CreationFormProps) {
       sessionDate: todayIsoDate(),
       startTime: "06:30",
       durationMinutes: "30",
-      participantIds: [],
+      participantIds: [] as string[],
       focus: "",
       visibility: "private" as const,
     }),
     submit: createPrayerSessionAction,
     invalidate: ["prayer_sessions"],
     successMessage: "Prayer session planned",
-    successDescription: "Attendance and reflections are kept separate and never scored.",
+    successDescription:
+      "Attendance and reflections are kept separate and never scored.",
     onSuccess,
   });
   const v = f.values;
+  const isShared = v.participantIds.length > 0 || v.visibility === "shared";
 
   return (
     <form onSubmit={f.handleSubmit} noValidate className="space-y-5">
       <RequiredNote />
       <FormError message={f.serverError} />
+
+      <PersonSelector
+        members={members.data}
+        value={isShared ? "shared" : "personal"}
+        disabled={f.isPending}
+        onChange={(ownership, partnerIds) =>
+          f.patch({
+            participantIds: ownership === "shared" ? partnerIds : [],
+            visibility: ownership === "shared" ? "shared" : "private",
+          })
+        }
+      />
 
       <InputField
         label="Session title"
@@ -95,24 +111,12 @@ export function PrayerForm({ onSuccess, onCancel }: CreationFormProps) {
       />
 
       <VisibilityField
-        value={v.participantIds.length > 0 ? "shared" : v.visibility}
+        value={isShared ? "shared" : v.visibility}
         onChange={(next) => f.setValue("visibility", next)}
-        lockedToShared={v.participantIds.length > 0}
-        lockReason="Sessions with participants are shared so both partners can see them."
+        lockedToShared={isShared}
+        lockReason="Shared prayer sessions are visible to both partners."
         error={f.errors.visibility}
       />
-
-      <OptionalSection title="Participants" hint="Pray together or solo">
-        <ParticipantsField
-          value={v.participantIds}
-          onChange={(ids) =>
-            f.patch({
-              participantIds: ids,
-              visibility: ids.length > 0 ? "shared" : v.visibility,
-            })
-          }
-        />
-      </OptionalSection>
 
       <FormActions
         onCancel={onCancel}

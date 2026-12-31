@@ -60,6 +60,8 @@ export interface CommitmentPreview {
   status: CommitmentStatus;
   visibility: VisibilityScope;
   ownerInitials: string;
+  responsibilityLabel?: string;
+  isShared?: boolean;
   linkedGoalTitle?: string;
   note?: string;
 }
@@ -71,6 +73,8 @@ export interface UpcomingActivityPreview {
   timeLabel: string;
   domain: GoalDomain;
   visibility: VisibilityScope;
+  responsibilityLabel?: string;
+  isShared?: boolean;
   linkedGoalTitle?: string;
 }
 

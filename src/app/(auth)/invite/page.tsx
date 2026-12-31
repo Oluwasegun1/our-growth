@@ -11,6 +11,7 @@ export const metadata: Metadata = {
 
 interface InvitePageProps {
   searchParams: Promise<{
+    token?: string;
     code?: string;
     email?: string;
   }>;
@@ -26,17 +27,17 @@ async function InvitePageResolver({
     getWorkspaceSessionContext(),
   ]);
 
-  const initialCode = params.code?.trim().toUpperCase() ?? "";
+  const initialToken = (params.token ?? params.code ?? "").trim().toUpperCase();
   const initialEmail =
     params.email?.trim().toLowerCase() ?? sessionContext.email ?? "";
 
   let initialPreview = null;
   let initialVerifyError: string | null = null;
 
-  if (initialCode && initialEmail) {
+  if (initialToken) {
     const verification = await verifyInvitationPreviewAction({
-      inviteCode: initialCode,
-      email: initialEmail,
+      inviteCode: initialToken,
+      email: params.email?.trim().toLowerCase(),
     });
     if (verification.ok && verification.data) {
       initialPreview = verification.data;
@@ -47,8 +48,8 @@ async function InvitePageResolver({
 
   return (
     <AcceptInvitationForm
-      initialCode={initialCode}
-      initialEmail={initialEmail}
+      initialCode={initialToken}
+      initialEmail={initialPreview?.invitedEmail ?? initialEmail}
       initialPreview={initialPreview}
       initialVerifyError={initialVerifyError}
       currentUserEmail={sessionContext.email}

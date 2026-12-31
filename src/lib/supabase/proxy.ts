@@ -8,6 +8,9 @@ const PROTECTED_PREFIXES = [
   "/growth",
   "/calendar",
   "/reviews",
+  "/plans",
+  "/people",
+  "/new",
   "/settings",
   "/setup",
 ] as const;

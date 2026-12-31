@@ -1,20 +1,25 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getInitials } from "@/components/ui/avatar";
-import { getSupabasePublicConfig, sanitizeNextPath } from "@/lib/env";
+import {
+  sendWorkspaceInvitationEmail,
+  type EmailDeliveryStatus,
+} from "@/lib/email/invitation-email";
+import { sanitizeNextPath } from "@/lib/env";
+import { getRequestAppUrl } from "@/lib/request-url";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
-  acceptInvitationSchema,
   accountSetupSchema,
   createInvitationSchema,
   signInSchema,
   signUpSchema,
   updateProfileSchema,
 } from "@/lib/validation/schemas";
+import { logWorkspaceActivityEvent } from "@/features/people/activity-log";
 
 export interface ActionResult<T = undefined> {
   ok: boolean;
@@ -26,7 +31,9 @@ export interface ActionResult<T = undefined> {
 
 export interface VerifiedInvitationPreview {
   invitationId: string;
+  /** Raw token preserved in client memory so acceptance can submit it once. */
   inviteCode: string;
+  codeHint: string;
   invitedEmail: string;
   workspaceName: string;
   inviterName: string;
@@ -36,24 +43,41 @@ export interface VerifiedInvitationPreview {
 
 export interface CreatedInvitationSummary {
   id: string;
+  /** Returned only at generation/resend time; never stored in plaintext in Postgres. */
   inviteCode: string;
+  codeHint: string;
   invitedEmail: string;
   inviteUrl: string;
   expiresAt: string;
-  emailDispatched: boolean;
+  emailDelivery: EmailDeliveryStatus;
 }
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-function generateInviteCode(): string {
-  const bytes = randomBytes(8);
+function generateInviteToken(): { rawToken: string; codeHint: string; tokenHash: string } {
+  const bytes = randomBytes(12);
   let partA = "";
   let partB = "";
+  let partC = "";
   for (let i = 0; i < 4; i += 1) {
     partA += INVITE_ALPHABET[bytes[i] % INVITE_ALPHABET.length];
     partB += INVITE_ALPHABET[bytes[i + 4] % INVITE_ALPHABET.length];
+    partC += INVITE_ALPHABET[bytes[i + 8] % INVITE_ALPHABET.length];
   }
-  return `GROW-${partA}-${partB}`;
+  const rawToken = `GROW-${partA}-${partB}-${partC}`;
+  const codeHint = `GROW-••••-${partC}`;
+  const tokenHash = hashInviteToken(rawToken);
+  return { rawToken, codeHint, tokenHash };
+}
+
+export async function hashInviteTokenServer(rawToken: string): Promise<string> {
+  return hashInviteToken(rawToken);
+}
+
+function hashInviteToken(rawToken: string): string {
+  return createHash("sha256")
+    .update(rawToken.trim().toUpperCase(), "utf8")
+    .digest("hex");
 }
 
 function mapZodIssues(
@@ -80,7 +104,10 @@ function friendlyAuthError(message: string): string {
   if (lower.includes("user already registered")) {
     return "An account with this email already exists. Please sign in instead.";
   }
-  if (lower.includes("rate limit") || lower.includes("over_email_send_rate_limit")) {
+  if (
+    lower.includes("rate limit") ||
+    lower.includes("over_email_send_rate_limit")
+  ) {
     return "Too many email requests in a short window. Please wait a minute before trying again.";
   }
   return message;
@@ -126,7 +153,7 @@ export async function signInAction(input: {
     const { error: acceptError } = await supabase.rpc(
       "accept_workspace_invitation",
       {
-        p_invite_code: cleanInvite,
+        p_invite_token: cleanInvite,
       },
     );
 
@@ -135,13 +162,13 @@ export async function signInAction(input: {
     if (acceptError) {
       return {
         ok: true,
-        redirectTo: `/invite?code=${encodeURIComponent(cleanInvite)}&email=${encodeURIComponent(normalizedEmail)}`,
+        redirectTo: `/invite?token=${encodeURIComponent(cleanInvite)}&email=${encodeURIComponent(normalizedEmail)}`,
       };
     }
 
     return {
       ok: true,
-      redirectTo: "/dashboard",
+      redirectTo: "/people",
     };
   }
 
@@ -149,6 +176,7 @@ export async function signInAction(input: {
     .from("workspace_members")
     .select("workspace_id")
     .eq("user_id", data.user.id)
+    .eq("status", "active")
     .limit(1)
     .maybeSingle();
 
@@ -190,9 +218,8 @@ export async function signUpAction(input: {
 
   const normalizedEmail = parsed.data.email.toLowerCase();
   const cleanInvite = parsed.data.inviteCode?.trim().toUpperCase() || undefined;
-  const { appUrl } = getSupabasePublicConfig();
+  const appUrl = await getRequestAppUrl();
 
-  // If signing up via an invitation code, validate the invitation before creating the auth user
   if (cleanInvite) {
     const previewResult = await verifyInvitationPreviewAction({
       inviteCode: cleanInvite,
@@ -208,7 +235,7 @@ export async function signUpAction(input: {
   }
 
   const nextAfterConfirm = cleanInvite
-    ? `/invite?code=${encodeURIComponent(cleanInvite)}&email=${encodeURIComponent(normalizedEmail)}`
+    ? `/invite?token=${encodeURIComponent(cleanInvite)}&email=${encodeURIComponent(normalizedEmail)}`
     : "/setup";
 
   const emailRedirectTo = `${appUrl}/auth/callback?next=${encodeURIComponent(nextAfterConfirm)}`;
@@ -233,22 +260,20 @@ export async function signUpAction(input: {
     };
   }
 
-  // Supabase obfuscates existing confirmed emails by returning empty identities
   if (data.user?.identities && data.user.identities.length === 0) {
     return {
       ok: false,
       error:
-        "An account with this email already exists. Please sign in instead.",
+        "An account with this email already exists. Please sign in to accept your invitation.",
     };
   }
 
-  // Active session immediately available (email confirmation disabled)
   if (data.session) {
     if (cleanInvite) {
       const { error: acceptError } = await supabase.rpc(
         "accept_workspace_invitation",
         {
-          p_invite_code: cleanInvite,
+          p_invite_token: cleanInvite,
           p_display_name: parsed.data.displayName,
           p_timezone: parsed.data.timezone,
         },
@@ -266,7 +291,7 @@ export async function signUpAction(input: {
 
       return {
         ok: true,
-        redirectTo: "/dashboard",
+        redirectTo: "/people",
         data: { requiresEmailConfirmation: false, email: normalizedEmail },
       };
     }
@@ -343,18 +368,20 @@ export async function completeAccountSetupAction(input: {
 
 export async function verifyInvitationPreviewAction(input: {
   inviteCode: string;
-  email: string;
+  email?: string;
 }): Promise<ActionResult<VerifiedInvitationPreview>> {
-  const parsed = acceptInvitationSchema.safeParse(input);
-  if (!parsed.success) {
+  const cleanToken = input.inviteCode?.trim().toUpperCase() ?? "";
+  if (cleanToken.length < 6) {
     return {
       ok: false,
-      fieldErrors: mapZodIssues(parsed.error.issues),
+      fieldErrors: {
+        inviteCode: "Please enter the invitation token or code shared with you.",
+      },
     };
   }
 
-  const cleanCode = parsed.data.inviteCode.trim().toUpperCase();
-  const cleanEmail = parsed.data.email.trim().toLowerCase();
+  const cleanEmail = input.email?.trim().toLowerCase() || undefined;
+  const tokenHash = hashInviteToken(cleanToken);
 
   let admin;
   try {
@@ -370,17 +397,26 @@ export async function verifyInvitationPreviewAction(input: {
   const { data: invitation, error } = await admin
     .from("workspace_invitations")
     .select(
-      "id, workspace_id, invited_by, invited_email, invite_code, personal_note, status, expires_at",
+      "id, workspace_id, invited_by, invited_email, code_hint, personal_note, status, expires_at",
     )
-    .eq("invite_code", cleanCode)
-    .eq("invited_email", cleanEmail)
+    .eq("token_hash", tokenHash)
     .maybeSingle();
 
   if (error || !invitation) {
     return {
       ok: false,
       error:
-        "We couldn't find an active invitation matching that code and email address.",
+        "We couldn't find an invitation matching that link or code. Check with your partner for the latest link.",
+    };
+  }
+
+  if (cleanEmail && invitation.invited_email !== cleanEmail) {
+    return {
+      ok: false,
+      fieldErrors: {
+        email:
+          "This invitation was sent to a different email address. Enter the exact invited email.",
+      },
     };
   }
 
@@ -388,30 +424,33 @@ export async function verifyInvitationPreviewAction(input: {
     return {
       ok: false,
       error:
-        "This invitation has already been accepted. Try signing in to open your shared notebook.",
+        "This invitation has already been accepted. Sign in to open your shared notebook.",
     };
   }
 
-  if (invitation.status !== "pending") {
+  if (invitation.status === "revoked") {
     return {
       ok: false,
       error:
-        "This invitation was revoked by your partner. Ask them to share a new invitation code.",
+        "This invitation was revoked by your partner. Ask them to send a new invitation.",
     };
   }
 
-  if (new Date(invitation.expires_at).getTime() <= Date.now()) {
+  if (
+    invitation.status !== "pending" ||
+    new Date(invitation.expires_at).getTime() <= Date.now()
+  ) {
     return {
       ok: false,
       error:
-        "This invitation has expired. Ask your partner to generate a fresh invitation.",
+        "This invitation has expired. Ask your partner to resend it from their People settings.",
     };
   }
 
   const [workspaceRes, inviterRes, memberCountRes] = await Promise.all([
     admin
       .from("workspaces")
-      .select("id, name, max_members")
+      .select("id, name, max_members, status")
       .eq("id", invitation.workspace_id)
       .maybeSingle(),
     admin
@@ -422,21 +461,22 @@ export async function verifyInvitationPreviewAction(input: {
     admin
       .from("workspace_members")
       .select("id", { count: "exact", head: true })
-      .eq("workspace_id", invitation.workspace_id),
+      .eq("workspace_id", invitation.workspace_id)
+      .eq("status", "active"),
   ]);
 
   const workspace = workspaceRes.data;
-  if (!workspace) {
+  if (!workspace || workspace.status !== "active") {
     return {
       ok: false,
-      error: "The workspace for this invitation no longer exists.",
+      error: "This shared workspace is no longer active.",
     };
   }
 
   if ((memberCountRes.count ?? 0) >= workspace.max_members) {
     return {
       ok: false,
-      error: "This shared notebook already has all partner spots filled.",
+      error: "This shared workspace already has all partner seats filled.",
     };
   }
 
@@ -449,7 +489,8 @@ export async function verifyInvitationPreviewAction(input: {
     ok: true,
     data: {
       invitationId: invitation.id,
-      inviteCode: invitation.invite_code,
+      inviteCode: cleanToken,
+      codeHint: invitation.code_hint,
       invitedEmail: invitation.invited_email,
       workspaceName: workspace.name,
       inviterName,
@@ -464,11 +505,11 @@ export async function acceptInvitationAction(input: {
   displayName?: string;
   timezone?: string;
 }): Promise<ActionResult> {
-  const cleanCode = input.inviteCode.trim().toUpperCase();
-  if (cleanCode.length < 6) {
+  const cleanToken = input.inviteCode.trim().toUpperCase();
+  if (cleanToken.length < 6) {
     return {
       ok: false,
-      error: "Please enter a valid invitation code.",
+      error: "Please provide a valid invitation token.",
     };
   }
 
@@ -481,12 +522,12 @@ export async function acceptInvitationAction(input: {
     return {
       ok: false,
       error: "Please sign in or create your account to accept this invitation.",
-      redirectTo: `/sign-in?invite=${encodeURIComponent(cleanCode)}`,
+      redirectTo: `/sign-in?invite=${encodeURIComponent(cleanToken)}`,
     };
   }
 
   const { error } = await supabase.rpc("accept_workspace_invitation", {
-    p_invite_code: cleanCode,
+    p_invite_token: cleanToken,
     p_display_name: input.displayName?.trim() || undefined,
     p_timezone: input.timezone?.trim() || undefined,
   });
@@ -501,7 +542,7 @@ export async function acceptInvitationAction(input: {
   revalidatePath("/", "layout");
   return {
     ok: true,
-    redirectTo: "/dashboard",
+    redirectTo: "/people",
   };
 }
 
@@ -552,6 +593,7 @@ export async function createPartnerInvitationAction(input: {
       .from("workspace_members")
       .select("workspace_id")
       .eq("user_id", user.id)
+      .eq("status", "active")
       .limit(1)
       .maybeSingle();
     workspaceId = membership?.workspace_id ?? null;
@@ -565,34 +607,41 @@ export async function createPartnerInvitationAction(input: {
     };
   }
 
-  const [workspaceRes, membersRes] = await Promise.all([
+  const [workspaceRes, membersRes, pendingInvitesRes] = await Promise.all([
     supabase
       .from("workspaces")
-      .select("id, name, max_members")
+      .select("id, name, max_members, status")
       .eq("id", workspaceId)
       .single(),
     supabase
       .from("workspace_members")
       .select("user_id")
-      .eq("workspace_id", workspaceId),
+      .eq("workspace_id", workspaceId)
+      .eq("status", "active"),
+    supabase
+      .from("workspace_invitations")
+      .select("id, invited_email, expires_at")
+      .eq("workspace_id", workspaceId)
+      .eq("status", "pending"),
   ]);
 
-  if (!workspaceRes.data) {
+  if (!workspaceRes.data || workspaceRes.data.status !== "active") {
     return {
       ok: false,
-      error: "Could not load your active workspace.",
+      error: "Your workspace is closed or unavailable.",
     };
   }
 
   const currentMembers = membersRes.data ?? [];
-  if (currentMembers.length >= workspaceRes.data.max_members) {
+  const remainingSeats = workspaceRes.data.max_members - currentMembers.length;
+  if (remainingSeats <= 0) {
     return {
       ok: false,
       error: `Your workspace (${workspaceRes.data.name}) already has all ${workspaceRes.data.max_members} partner seats filled.`,
     };
   }
 
-  // Check if invited email is already a member
+  // Prevent inviting an existing active member
   const memberIds = currentMembers.map((m) => m.user_id);
   if (memberIds.length > 0) {
     const { data: existingMemberProfiles } = await supabase
@@ -608,21 +657,49 @@ export async function createPartnerInvitationAction(input: {
       return {
         ok: false,
         fieldErrors: {
-          invitedEmail: "This partner is already a member of your notebook.",
+          invitedEmail:
+            "This person is already an active member of your shared workspace.",
         },
       };
     }
   }
 
-  // Revoke any older pending invitations for the same email in this workspace
-  await supabase
-    .from("workspace_invitations")
-    .update({ status: "revoked" })
-    .eq("workspace_id", workspaceId)
-    .eq("invited_email", invitedEmail)
-    .eq("status", "pending");
+  // Expire stale pending rows and prevent duplicate active invitations
+  const nowMs = Date.now();
+  const activePending: { id: string; invited_email: string }[] = [];
+  for (const inv of pendingInvitesRes.data ?? []) {
+    if (new Date(inv.expires_at).getTime() <= nowMs) {
+      await supabase
+        .from("workspace_invitations")
+        .update({ status: "expired" })
+        .eq("id", inv.id);
+    } else {
+      activePending.push(inv);
+    }
+  }
 
-  const inviteCode = generateInviteCode();
+  const duplicateForSameEmail = activePending.find(
+    (inv) => inv.invited_email === invitedEmail,
+  );
+  if (duplicateForSameEmail) {
+    return {
+      ok: false,
+      fieldErrors: {
+        invitedEmail:
+          "An active invitation is already pending for this email. Use Resend below to generate a fresh link.",
+      },
+    };
+  }
+
+  if (activePending.length >= remainingSeats) {
+    return {
+      ok: false,
+      error:
+        "You already have an active invitation pending for your open partner seat. Revoke it first before inviting a different email.",
+    };
+  }
+
+  const { rawToken, codeHint, tokenHash } = generateInviteToken();
   const expiresAt = new Date(
     Date.now() + 7 * 24 * 60 * 60 * 1000,
   ).toISOString();
@@ -633,11 +710,12 @@ export async function createPartnerInvitationAction(input: {
       workspace_id: workspaceId,
       invited_by: user.id,
       invited_email: invitedEmail,
-      invite_code: inviteCode,
+      token_hash: tokenHash,
+      code_hint: codeHint,
       personal_note: parsed.data.personalNote || null,
       expires_at: expiresAt,
     })
-    .select("id, invite_code, invited_email, expires_at")
+    .select("id, invited_email, code_hint, expires_at")
     .single();
 
   if (insertError || !created) {
@@ -648,29 +726,30 @@ export async function createPartnerInvitationAction(input: {
     };
   }
 
-  const { appUrl } = getSupabasePublicConfig();
-  const invitePath = `/invite?code=${encodeURIComponent(created.invite_code)}&email=${encodeURIComponent(created.invited_email)}`;
-  const inviteUrl = `${appUrl}${invitePath}`;
+  const appUrl = await getRequestAppUrl();
+  const inviteUrl = `${appUrl}/invite?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(created.invited_email)}`;
+  const inviterName = profile?.display_name || user.email.split("@")[0];
 
-  // Best-effort email dispatch via Supabase Auth Admin (gracefully falls back to shareable link/code if already registered or rate-limited)
-  let emailDispatched = false;
-  try {
-    const admin = createAdminSupabaseClient();
-    const { error: emailErr } = await admin.auth.admin.inviteUserByEmail(
-      invitedEmail,
-      {
-        redirectTo: `${appUrl}/auth/confirm?next=${encodeURIComponent(invitePath)}`,
-        data: {
-          invited_to_workspace: workspaceRes.data.name,
-          invited_by_name: profile?.display_name || user.email,
-        },
-      },
-    );
-    emailDispatched = !emailErr;
-  } catch {
-    emailDispatched = false;
-  }
+  const emailDelivery = await sendWorkspaceInvitationEmail({
+    toEmail: created.invited_email,
+    inviterName,
+    workspaceName: workspaceRes.data.name,
+    inviteUrl,
+    expiresAtIso: created.expires_at,
+    personalNote: parsed.data.personalNote || null,
+  });
 
+  await logWorkspaceActivityEvent({
+    supabase,
+    workspaceId,
+    actorId: user.id,
+    eventType: "invitation_sent",
+    entityType: "invitation",
+    entityId: created.id,
+    summary: `Sent a workspace invitation to ${created.invited_email}.`,
+  });
+
+  revalidatePath("/people");
   revalidatePath("/settings/account");
   revalidatePath("/", "layout");
 
@@ -678,11 +757,125 @@ export async function createPartnerInvitationAction(input: {
     ok: true,
     data: {
       id: created.id,
-      inviteCode: created.invite_code,
+      inviteCode: rawToken,
+      codeHint: created.code_hint,
       invitedEmail: created.invited_email,
       inviteUrl,
       expiresAt: created.expires_at,
-      emailDispatched,
+      emailDelivery,
+    },
+  };
+}
+
+export async function resendInvitationAction(
+  invitationId: string,
+): Promise<ActionResult<CreatedInvitationSummary>> {
+  if (!invitationId) {
+    return { ok: false, error: "Invalid invitation ID." };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user || !user.email) {
+    return { ok: false, error: "Please sign in first." };
+  }
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from("workspace_invitations")
+    .select("*")
+    .eq("id", invitationId)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    return { ok: false, error: "Invitation not found." };
+  }
+
+  if (existing.status === "accepted") {
+    return { ok: false, error: "This invitation has already been accepted." };
+  }
+
+  const [workspaceRes, profileRes] = await Promise.all([
+    supabase
+      .from("workspaces")
+      .select("id, name, max_members, status")
+      .eq("id", existing.workspace_id)
+      .single(),
+    supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("id", user.id)
+      .maybeSingle(),
+  ]);
+
+  if (!workspaceRes.data || workspaceRes.data.status !== "active") {
+    return { ok: false, error: "Workspace is no longer active." };
+  }
+
+  const { rawToken, codeHint, tokenHash } = generateInviteToken();
+  const expiresAt = new Date(
+    Date.now() + 7 * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
+  const { data: updated, error: updateErr } = await supabase
+    .from("workspace_invitations")
+    .update({
+      token_hash: tokenHash,
+      code_hint: codeHint,
+      status: "pending",
+      expires_at: expiresAt,
+      resent_count: existing.resent_count + 1,
+      last_sent_at: new Date().toISOString(),
+    })
+    .eq("id", invitationId)
+    .select("id, invited_email, code_hint, expires_at")
+    .single();
+
+  if (updateErr || !updated) {
+    return {
+      ok: false,
+      error: updateErr?.message ?? "Could not resend invitation.",
+    };
+  }
+
+  const appUrl = await getRequestAppUrl();
+  const inviteUrl = `${appUrl}/invite?token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(updated.invited_email)}`;
+  const inviterName = profileRes.data?.display_name || user.email.split("@")[0];
+
+  const emailDelivery = await sendWorkspaceInvitationEmail({
+    toEmail: updated.invited_email,
+    inviterName,
+    workspaceName: workspaceRes.data.name,
+    inviteUrl,
+    expiresAtIso: updated.expires_at,
+    personalNote: existing.personal_note,
+  });
+
+  await logWorkspaceActivityEvent({
+    supabase,
+    workspaceId: existing.workspace_id,
+    actorId: user.id,
+    eventType: "invitation_sent",
+    entityType: "invitation",
+    entityId: updated.id,
+    summary: `Resent workspace invitation to ${updated.invited_email}.`,
+  });
+
+  revalidatePath("/people");
+  revalidatePath("/settings/account");
+
+  return {
+    ok: true,
+    data: {
+      id: updated.id,
+      inviteCode: rawToken,
+      codeHint: updated.code_hint,
+      invitedEmail: updated.invited_email,
+      inviteUrl,
+      expiresAt: updated.expires_at,
+      emailDelivery,
     },
   };
 }
@@ -703,18 +896,172 @@ export async function revokeInvitationAction(
     return { ok: false, error: "Please sign in first." };
   }
 
-  const { error } = await supabase
+  const { data: revoked, error } = await supabase
     .from("workspace_invitations")
     .update({ status: "revoked" })
     .eq("id", invitationId)
-    .eq("status", "pending");
+    .in("status", ["pending"])
+    .select("id, workspace_id, invited_email")
+    .maybeSingle();
 
   if (error) {
     return { ok: false, error: error.message };
   }
 
+  if (revoked) {
+    await logWorkspaceActivityEvent({
+      supabase,
+      workspaceId: revoked.workspace_id,
+      actorId: user.id,
+      eventType: "invitation_revoked",
+      entityType: "invitation",
+      entityId: revoked.id,
+      summary: `Revoked invitation for ${revoked.invited_email}.`,
+    });
+  }
+
+  revalidatePath("/people");
   revalidatePath("/settings/account");
   return { ok: true };
+}
+
+export async function leaveWorkspaceAction(): Promise<ActionResult> {
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "Please sign in first." };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("active_workspace_id, display_name")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const workspaceId = profile?.active_workspace_id;
+  if (!workspaceId) {
+    return { ok: false, error: "No active workspace found." };
+  }
+
+  const { data: membership } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (!membership) {
+    return { ok: false, error: "You are not an active member of this workspace." };
+  }
+
+  const { count: activeCount } = await supabase
+    .from("workspace_members")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", workspaceId)
+    .eq("status", "active");
+
+  if (membership.role === "owner" && (activeCount ?? 0) > 1) {
+    return {
+      ok: false,
+      error:
+        "As the workspace creator, you cannot leave while your partner is still active. Close the workspace instead if you both want to retire it.",
+    };
+  }
+
+  await logWorkspaceActivityEvent({
+    supabase,
+    workspaceId,
+    actorId: user.id,
+    eventType: "member_left",
+    entityType: "workspace",
+    entityId: workspaceId,
+    summary: `${profile?.display_name || "A member"} left the workspace.`,
+  });
+
+  const { error: leaveErr } = await supabase
+    .from("workspace_members")
+    .update({ status: "left", left_at: new Date().toISOString() })
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", user.id);
+
+  if (leaveErr) {
+    return { ok: false, error: leaveErr.message };
+  }
+
+  await supabase
+    .from("profiles")
+    .update({ active_workspace_id: null })
+    .eq("id", user.id);
+
+  revalidatePath("/", "layout");
+  return { ok: true, redirectTo: "/setup" };
+}
+
+export async function closeWorkspaceAction(): Promise<ActionResult> {
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "Please sign in first." };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("active_workspace_id")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const workspaceId = profile?.active_workspace_id;
+  if (!workspaceId) {
+    return { ok: false, error: "No active workspace found." };
+  }
+
+  const { data: membership } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .maybeSingle();
+
+  if (membership?.role !== "owner") {
+    return {
+      ok: false,
+      error: "Only the workspace creator can close the workspace.",
+    };
+  }
+
+  await supabase
+    .from("workspace_invitations")
+    .update({ status: "revoked" })
+    .eq("workspace_id", workspaceId)
+    .eq("status", "pending");
+
+  const { error } = await supabase
+    .from("workspaces")
+    .update({
+      status: "closed",
+      closed_at: new Date().toISOString(),
+    })
+    .eq("id", workspaceId);
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  await supabase
+    .from("profiles")
+    .update({ active_workspace_id: null })
+    .eq("id", user.id);
+
+  revalidatePath("/", "layout");
+  return { ok: true, redirectTo: "/setup" };
 }
 
 export async function updateProfileSettingsAction(input: {
@@ -767,6 +1114,7 @@ export async function updateProfileSettingsAction(input: {
   }
 
   revalidatePath("/", "layout");
+  revalidatePath("/people");
   revalidatePath("/settings/profile");
   revalidatePath("/settings/account");
   return { ok: true };

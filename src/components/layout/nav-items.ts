@@ -3,7 +3,9 @@ import {
   CalendarDays,
   Compass,
   FileText,
+  FolderKanban,
   SunMedium,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -13,6 +15,7 @@ export interface NavItem {
   icon: LucideIcon;
 }
 
+/** Five primary bottom-tab items on mobile, also shown at the top of DesktopRail. */
 export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   {
     label: "Today",
@@ -38,5 +41,19 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
     label: "Reviews",
     href: "/reviews",
     icon: FileText,
+  },
+] as const;
+
+/** Collaborative & shared-planning destinations surfaced in DesktopRail and top headers. */
+export const COLLABORATION_NAV_ITEMS: readonly NavItem[] = [
+  {
+    label: "Plans & savings",
+    href: "/plans",
+    icon: FolderKanban,
+  },
+  {
+    label: "People",
+    href: "/people",
+    icon: Users,
   },
 ] as const;

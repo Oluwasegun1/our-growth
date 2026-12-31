@@ -1,9 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
 import { CommitmentRow } from "@/components/shared/commitment-row";
+import { EmptyState } from "@/components/shared/empty-state";
 import { SectionHeader } from "@/components/shared/section-header";
 import { ActivityCompletionIndicator } from "@/components/shared/progress-indicator";
+import { updateCommitmentStatusAction } from "@/features/dashboard/actions";
 import type { CommitmentPreview, CommitmentStatus } from "@/types/domain";
 
 interface CommitmentsSectionProps {
@@ -13,53 +17,84 @@ interface CommitmentsSectionProps {
 export function CommitmentsSection({
   initialCommitments,
 }: CommitmentsSectionProps) {
-  const [items, setItems] = React.useState<CommitmentPreview[]>(() => [
-    ...initialCommitments,
-  ]);
+  const [pendingId, setPendingId] = React.useState<string | null>(null);
+  const [, startTransition] = React.useTransition();
+  const [items, applyOptimistic] = React.useOptimistic(
+    initialCommitments,
+    (
+      current: readonly CommitmentPreview[],
+      update: { id: string; status: CommitmentStatus },
+    ) =>
+      current.map((item) =>
+        item.id === update.id ? { ...item, status: update.status } : item,
+      ),
+  );
 
   const completedCount = items.filter(
     (item) => item.status === "completed",
   ).length;
 
-  function handleToggle(id: string) {
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status: item.status === "completed" ? "pending" : "completed",
-            }
-          : item,
-      ),
-    );
+  function applyStatusChange(id: string, nextStatus: CommitmentStatus) {
+    setPendingId(id);
+    startTransition(async () => {
+      applyOptimistic({ id, status: nextStatus });
+      const result = await updateCommitmentStatusAction(id, nextStatus);
+      setPendingId(null);
+
+      if (!result.ok) {
+        toast.error("Could not update commitment", {
+          description: result.error ?? "Please try again.",
+        });
+      }
+    });
   }
 
-  function handleStatusChange(id: string, status: CommitmentStatus) {
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status } : item)),
-    );
+  function handleToggle(id: string) {
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+    const nextStatus: CommitmentStatus =
+      target.status === "completed" ? "pending" : "completed";
+    applyStatusChange(id, nextStatus);
   }
 
   return (
     <section aria-labelledby="commitments-heading" className="space-y-3">
       <SectionHeader
+        id="commitments-heading"
         title="Today's commitments"
-        description="Toggle or update status to preview the check-in interaction (local state only)."
+        description={
+          items.length > 0
+            ? "Check off commitments as you move through the day."
+            : undefined
+        }
       />
-      <ActivityCompletionIndicator
-        completed={completedCount}
-        total={items.length}
-      />
-      <div className="space-y-2.5" id="commitments-heading">
-        {items.map((commitment) => (
-          <CommitmentRow
-            key={commitment.id}
-            commitment={commitment}
-            onToggle={handleToggle}
-            onStatusChange={handleStatusChange}
+
+      {items.length === 0 ? (
+        <EmptyState
+          size="sm"
+          icon={<CheckCircle2 />}
+          title="No commitments planned for today"
+          description="Use the Add button to set an intentional commitment for today's focus."
+        />
+      ) : (
+        <>
+          <ActivityCompletionIndicator
+            completed={completedCount}
+            total={items.length}
           />
-        ))}
-      </div>
+          <div className="space-y-2.5">
+            {items.map((commitment) => (
+              <CommitmentRow
+                key={commitment.id}
+                commitment={commitment}
+                loading={pendingId === commitment.id}
+                onToggle={handleToggle}
+                onStatusChange={applyStatusChange}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </section>
   );
 }

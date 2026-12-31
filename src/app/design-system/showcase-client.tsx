@@ -80,10 +80,10 @@ import { Breadcrumbs } from "@/components/navigation/breadcrumbs";
 import { ContextualNav } from "@/components/navigation/contextual-nav";
 import { CheckInSheet, RevealCard } from "@/components/growth";
 import {
-  MOCK_ACTIVE_GOALS,
-  MOCK_WEEKLY_REVIEW,
-  MOCK_WEEK_STRIP,
-} from "@/features/dashboard/mock-data";
+  SHOWCASE_GOAL,
+  SHOWCASE_WEEKLY_REVIEW,
+  SHOWCASE_WEEK_STRIP,
+} from "@/app/design-system/showcase-fixtures";
 import type {
   CommitmentPreview,
   CommitmentStatus,
@@ -953,7 +953,7 @@ export function ShowcaseClient() {
         </div>
 
         <GoalCard
-          goal={MOCK_ACTIVE_GOALS[0]}
+          goal={SHOWCASE_GOAL}
           onSelect={() => toast.info("GoalCard selected")}
         />
       </section>
@@ -968,7 +968,7 @@ export function ShowcaseClient() {
         />
 
         <WeekStrip
-          days={MOCK_WEEK_STRIP}
+          days={SHOWCASE_WEEK_STRIP}
           selectedIndex={selectedDayIdx}
           onSelectDay={(day, idx) => {
             setSelectedDayIdx(idx);
@@ -1013,7 +1013,7 @@ export function ShowcaseClient() {
           periodLabel="Week of Dec 28 – Jan 3"
           visibility="shared"
           status="completed"
-          data={MOCK_WEEKLY_REVIEW}
+          data={SHOWCASE_WEEKLY_REVIEW}
           onEditSection={(key) => toast.info(`Editing review section: ${key}`)}
         />
       </section>

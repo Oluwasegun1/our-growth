@@ -1,5 +1,6 @@
 "use server";
 
+import { logWorkspaceActivityEvent } from "@/features/people/activity-log";
 import { weddingSchema } from "@/features/wedding/schemas";
 import {
   blankToNull,
@@ -15,6 +16,16 @@ export async function createWeddingPlanAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   return runCreate(weddingSchema, input, async (ctx, v) => {
+    const { data: activeMembers } = await ctx.supabase
+      .from("workspace_members")
+      .select("user_id")
+      .eq("workspace_id", ctx.workspaceId)
+      .eq("status", "active");
+
+    const partnerIds = (activeMembers ?? [])
+      .map((m) => m.user_id)
+      .filter((id) => id !== ctx.userId);
+
     const { data, error } = await ctx.supabase
       .from("projects")
       .insert({
@@ -25,6 +36,7 @@ export async function createWeddingPlanAction(
         description: blankToNull(v.description),
         category: "celebration",
         target_date: blankToNull(v.weddingDate),
+        participant_ids: partnerIds,
         status: "planning",
         visibility: "shared",
         details: {
@@ -39,6 +51,17 @@ export async function createWeddingPlanAction(
       .single();
 
     if (error) return { ok: false, error: friendlyDbError(error.message) };
+
+    await logWorkspaceActivityEvent({
+      supabase: ctx.supabase,
+      workspaceId: ctx.workspaceId,
+      actorId: ctx.userId,
+      eventType: "shared_project_created",
+      entityType: "project",
+      entityId: data.id,
+      summary: `Started shared wedding plan "${v.name}".`,
+    });
+
     return { ok: true, data: { id: data.id } };
   });
 }

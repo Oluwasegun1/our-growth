@@ -132,7 +132,7 @@ export const QUICK_ACTIONS: readonly QuickActionDefinition[] = [
     group: "shared",
     presentation: "page",
     availability: "available",
-    destination: "/goals",
+    destination: "/plans",
     keywords: ["money", "budget", "finance", "fund"],
   },
   {
@@ -143,7 +143,7 @@ export const QUICK_ACTIONS: readonly QuickActionDefinition[] = [
     group: "shared",
     presentation: "page",
     availability: "available",
-    destination: "/goals",
+    destination: "/plans",
     keywords: ["plan", "home", "moving", "holiday", "business"],
   },
   {
@@ -154,7 +154,7 @@ export const QUICK_ACTIONS: readonly QuickActionDefinition[] = [
     group: "shared",
     presentation: "page",
     availability: "available",
-    destination: "/goals",
+    destination: "/plans",
     keywords: ["marriage", "ceremony", "guests", "vendors"],
   },
   {

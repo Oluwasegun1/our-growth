@@ -3,11 +3,19 @@ import {
   categoryEnum,
   optionalDate,
   optionalPositiveNumber,
+  optionalUuid,
   ownershipSchema,
   refineDateOrder,
   refineOwnershipVisibility,
+  uuidList,
   visibilitySchema,
 } from "@/features/quick-actions/schemas/shared";
+
+export const goalMilestoneInputSchema = z.object({
+  title: z.string().max(140),
+  responsibleMode: z.enum(["user", "shared"]),
+  responsibleUserId: optionalUuid,
+});
 
 export const goalSchema = z
   .object({
@@ -19,6 +27,7 @@ export const goalSchema = z
     description: z.string().trim().max(2000, "Keep this under 2000 characters."),
     category: categoryEnum,
     ownership: ownershipSchema,
+    participantIds: uuidList,
     desiredOutcome: z
       .string()
       .trim()
@@ -31,7 +40,7 @@ export const goalSchema = z
     priority: z.enum(["low", "medium", "high"]),
     status: z.enum(["not_started", "in_progress", "paused"]),
     health: z.enum(["on_track", "at_risk"]),
-    milestones: z.array(z.string().max(140)),
+    milestones: z.array(goalMilestoneInputSchema),
     visibility: visibilitySchema,
   })
   .superRefine((v, ctx) => {
@@ -52,4 +61,5 @@ export const goalSchema = z
     }
   });
 
+export type GoalMilestoneInput = z.infer<typeof goalMilestoneInputSchema>;
 export type GoalValues = z.input<typeof goalSchema>;

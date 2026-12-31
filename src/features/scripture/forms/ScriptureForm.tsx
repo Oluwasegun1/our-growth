@@ -4,6 +4,7 @@ import { InputField } from "@/components/forms/input-field";
 import { SelectField } from "@/components/forms/select-field";
 import { TextAreaField } from "@/components/forms/textarea-field";
 import { DatePicker } from "@/components/forms/date-picker";
+import { PersonSelector } from "@/components/shared/person-selector";
 import { createScriptureReadingAction } from "@/features/scripture/actions";
 import { scriptureSchema } from "@/features/scripture/schemas";
 import {
@@ -13,15 +14,15 @@ import {
   RequiredNote,
   VisibilityField,
 } from "@/features/quick-actions/components/form-fields";
-import {
-  BIBLE_BOOKS,
-  OWNERSHIP_OPTIONS,
-} from "@/features/quick-actions/config/options";
+import { BIBLE_BOOKS } from "@/features/quick-actions/config/options";
 import { useCreationForm } from "@/features/quick-actions/hooks/use-creation-form";
+import { useMemberOptions } from "@/features/quick-actions/hooks/use-lookups";
 import { todayIsoDate } from "@/features/quick-actions/schemas/shared";
 import type { CreationFormProps } from "@/features/quick-actions/types/quick-actions";
 
 export function ScriptureForm({ onSuccess, onCancel }: CreationFormProps) {
+  const members = useMemberOptions();
+
   const f = useCreationForm({
     schema: scriptureSchema,
     defaults: () => ({
@@ -46,6 +47,18 @@ export function ScriptureForm({ onSuccess, onCancel }: CreationFormProps) {
     <form onSubmit={f.handleSubmit} noValidate className="space-y-5">
       <RequiredNote />
       <FormError message={f.serverError} />
+
+      <PersonSelector
+        members={members.data}
+        value={v.ownership}
+        disabled={f.isPending}
+        onChange={(ownership) =>
+          f.patch({
+            ownership,
+            visibility: ownership === "shared" ? "shared" : "private",
+          })
+        }
+      />
 
       <InputField
         label="Reading title"
@@ -78,33 +91,19 @@ export function ScriptureForm({ onSuccess, onCancel }: CreationFormProps) {
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <DatePicker
-          label="Reading date"
-          value={v.readingDate}
-          onValueChange={(d) => f.setValue("readingDate", d)}
-          error={f.errors.readingDate}
-          disabled={f.isPending}
-        />
-        <SelectField
-          label="Reading with"
-          value={v.ownership}
-          onValueChange={(next) =>
-            f.patch({
-              ownership: next as "personal" | "shared",
-              visibility: next === "shared" ? "shared" : v.visibility,
-            })
-          }
-          options={OWNERSHIP_OPTIONS}
-          disabled={f.isPending}
-        />
-      </div>
+      <DatePicker
+        label="Reading date"
+        value={v.readingDate}
+        onValueChange={(d) => f.setValue("readingDate", d)}
+        error={f.errors.readingDate}
+        disabled={f.isPending}
+      />
 
       <VisibilityField
         value={v.ownership === "shared" ? "shared" : v.visibility}
         onChange={(next) => f.setValue("visibility", next)}
         lockedToShared={v.ownership === "shared"}
-        lockReason="Shared Scripture readings are visible to both partners."
+        lockReason="Shared Scripture readings and plans are visible to both partners."
         error={f.errors.visibility}
       />
 

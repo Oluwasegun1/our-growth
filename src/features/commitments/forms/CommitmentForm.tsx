@@ -4,6 +4,7 @@ import { InputField } from "@/components/forms/input-field";
 import { SelectField } from "@/components/forms/select-field";
 import { TextAreaField } from "@/components/forms/textarea-field";
 import { DatePicker } from "@/components/forms/date-picker";
+import { PersonSelector } from "@/components/shared/person-selector";
 import { createCommitmentAction } from "@/features/commitments/actions";
 import { commitmentSchema } from "@/features/commitments/schemas";
 import {
@@ -21,6 +22,7 @@ import {
   REMINDER_OPTIONS,
 } from "@/features/quick-actions/config/options";
 import { useCreationForm } from "@/features/quick-actions/hooks/use-creation-form";
+import { useMemberOptions } from "@/features/quick-actions/hooks/use-lookups";
 import {
   RECURRENCE_DEFAULTS,
   todayIsoDate,
@@ -28,13 +30,21 @@ import {
 import type { CreationFormProps } from "@/features/quick-actions/types/quick-actions";
 
 export function CommitmentForm({ onSuccess, onCancel }: CreationFormProps) {
+  const membersQuery = useMemberOptions();
+  const members = membersQuery.data ?? [];
+
   const f = useCreationForm({
     schema: commitmentSchema,
     defaults: () => ({
+      ownership: "personal" as const,
+      participantIds: [] as string[],
+      responsibleMode: "user" as const,
+      responsibleUserId: "",
       title: "",
       description: "",
       category: "personal_development" as const,
       goalId: "",
+      projectId: "",
       scheduledDate: todayIsoDate(),
       scheduledTime: "",
       durationMinutes: "",
@@ -45,7 +55,7 @@ export function CommitmentForm({ onSuccess, onCancel }: CreationFormProps) {
     submit: createCommitmentAction,
     invalidate: ["commitments", "lookups"],
     successMessage: "Commitment added",
-    successDescription: "It will appear in your daily focus.",
+    successDescription: "It will appear in Today's focus.",
     onSuccess,
   });
   const v = f.values;
@@ -54,6 +64,39 @@ export function CommitmentForm({ onSuccess, onCancel }: CreationFormProps) {
     <form onSubmit={f.handleSubmit} noValidate className="space-y-5">
       <RequiredNote />
       <FormError message={f.serverError} />
+
+      <PersonSelector
+        members={members.length > 0 ? members : undefined}
+        value={v.ownership}
+        disabled={f.isPending}
+        onChange={(ownership, partnerIds) =>
+          f.patch({
+            ownership,
+            participantIds: partnerIds,
+            responsibleMode: ownership === "shared" ? "shared" : "user",
+            responsibleUserId: "",
+            visibility: ownership === "shared" ? "shared" : "private",
+          })
+        }
+      />
+
+      {v.ownership === "shared" ? (
+        <PersonSelector
+          mode="responsibility"
+          members={members.length > 0 ? members : undefined}
+          disabled={f.isPending}
+          value={{
+            mode: v.responsibleMode,
+            userId: v.responsibleUserId || null,
+          }}
+          onChange={(next) =>
+            f.patch({
+              responsibleMode: next.mode,
+              responsibleUserId: next.userId ?? "",
+            })
+          }
+        />
+      ) : null}
 
       <InputField
         label="Commitment title"
@@ -92,15 +135,13 @@ export function CommitmentForm({ onSuccess, onCancel }: CreationFormProps) {
         disabled={f.isPending}
       />
 
-      <RecurrenceField
-        value={v}
-        onChange={f.patch}
-        errors={f.errors}
-      />
+      <RecurrenceField value={v} onChange={f.patch} errors={f.errors} />
 
       <VisibilityField
-        value={v.visibility}
+        value={v.ownership === "shared" ? "shared" : v.visibility}
         onChange={(next) => f.setValue("visibility", next)}
+        lockedToShared={v.ownership === "shared"}
+        lockReason="Shared commitments are visible to both partners."
         error={f.errors.visibility}
       />
 

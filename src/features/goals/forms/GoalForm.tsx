@@ -1,34 +1,44 @@
 "use client";
 
+import { Plus, X } from "lucide-react";
+import { AppButton } from "@/components/ui/app-button";
+import { IconButton } from "@/components/ui/icon-button";
 import { InputField } from "@/components/forms/input-field";
 import { SelectField } from "@/components/forms/select-field";
 import { TextAreaField } from "@/components/forms/textarea-field";
 import { DatePicker } from "@/components/forms/date-picker";
 import { RadioGroup, RadioGroupItem } from "@/components/forms/radio-group";
-import { Label } from "@/components/ui/label";
+import { PersonSelector } from "@/components/shared/person-selector";
 import { createGoalAction } from "@/features/goals/actions";
-import { goalSchema } from "@/features/goals/schemas";
+import {
+  goalSchema,
+  type GoalMilestoneInput,
+} from "@/features/goals/schemas";
 import {
   FormActions,
   FormError,
   FormSection,
   OptionalSection,
   RequiredNote,
-  StringListEditor,
   VisibilityField,
 } from "@/features/quick-actions/components/form-fields";
 import {
   CATEGORY_OPTIONS,
   GOAL_STATUS_OPTIONS,
   HEALTH_OPTIONS,
-  OWNERSHIP_OPTIONS,
   PRIORITY_OPTIONS,
 } from "@/features/quick-actions/config/options";
 import { useCreationForm } from "@/features/quick-actions/hooks/use-creation-form";
+import { useMemberOptions } from "@/features/quick-actions/hooks/use-lookups";
 import { todayIsoDate } from "@/features/quick-actions/schemas/shared";
 import type { CreationFormProps } from "@/features/quick-actions/types/quick-actions";
 
 export function GoalForm({ onSuccess, onCancel }: CreationFormProps) {
+  const membersQuery = useMemberOptions();
+  const members = membersQuery.data ?? [];
+  const selfMember = members.find((m) => m.isSelf);
+  const partnerMember = members.find((m) => !m.isSelf);
+
   const f = useCreationForm({
     schema: goalSchema,
     defaults: () => ({
@@ -36,6 +46,7 @@ export function GoalForm({ onSuccess, onCancel }: CreationFormProps) {
       description: "",
       category: "personal_development" as const,
       ownership: "personal" as const,
+      participantIds: [] as string[],
       desiredOutcome: "",
       goalType: "qualitative" as const,
       targetValue: "",
@@ -45,27 +56,74 @@ export function GoalForm({ onSuccess, onCancel }: CreationFormProps) {
       priority: "medium" as const,
       status: "not_started" as const,
       health: "on_track" as const,
-      milestones: [],
+      milestones: [] as GoalMilestoneInput[],
       visibility: "private" as const,
     }),
     submit: createGoalAction,
     invalidate: ["goals", "lookups"],
     successMessage: "Goal created",
-    successDescription: "You can revisit and refine it anytime on the Goals page.",
+    successDescription:
+      "You can revisit and update milestones anytime on the Goals page.",
     onSuccess,
   });
   const v = f.values;
+
+  const milestoneResponsibilityOptions = [
+    {
+      value: "shared",
+      label: partnerMember
+        ? `Both (${selfMember?.name ?? "Me"} & ${partnerMember.name})`
+        : "Shared responsibility",
+    },
+    ...(selfMember
+      ? [{ value: `user:${selfMember.id}`, label: `${selfMember.name} (Me)` }]
+      : []),
+    ...(partnerMember
+      ? [{ value: `user:${partnerMember.id}`, label: partnerMember.name }]
+      : []),
+  ];
+
+  function updateMilestone(
+    index: number,
+    patch: Partial<GoalMilestoneInput>,
+  ) {
+    f.setValue(
+      "milestones",
+      v.milestones.map((item, idx) =>
+        idx === index ? { ...item, ...patch } : item,
+      ),
+    );
+  }
 
   return (
     <form onSubmit={f.handleSubmit} noValidate className="space-y-6">
       <RequiredNote />
       <FormError message={f.serverError} />
 
+      <FormSection title="Who is this goal for?">
+        <PersonSelector
+          members={members.length > 0 ? members : undefined}
+          value={v.ownership}
+          disabled={f.isPending}
+          onChange={(ownership, partnerIds) => {
+            f.patch({
+              ownership,
+              participantIds: partnerIds,
+              visibility: ownership === "shared" ? "shared" : v.visibility,
+            });
+          }}
+        />
+      </FormSection>
+
       <FormSection title="Goal basics">
         <InputField
           label="Goal title"
           required
-          placeholder="e.g. Complete Master's degree applications calmly"
+          placeholder={
+            v.ownership === "shared"
+              ? "e.g. Prepare for our Master's programmes"
+              : "e.g. Rebuild unhurried weekday morning prayer rhythm"
+          }
           value={v.title}
           onChange={f.onInput("title")}
           error={f.errors.title}
@@ -82,32 +140,18 @@ export function GoalForm({ onSuccess, onCancel }: CreationFormProps) {
           disabled={f.isPending}
         />
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField
-            label="Category"
-            value={v.category}
-            onValueChange={f.onSelect("category")}
-            options={CATEGORY_OPTIONS}
-            disabled={f.isPending}
-          />
-          <SelectField
-            label="Ownership"
-            value={v.ownership}
-            onValueChange={(next) => {
-              f.patch({
-                ownership: next as "personal" | "shared",
-                visibility: next === "shared" ? "shared" : v.visibility,
-              });
-            }}
-            options={OWNERSHIP_OPTIONS}
-            disabled={f.isPending}
-          />
-        </div>
+        <SelectField
+          label="Category"
+          value={v.category}
+          onValueChange={f.onSelect("category")}
+          options={CATEGORY_OPTIONS}
+          disabled={f.isPending}
+        />
       </FormSection>
 
       <FormSection
-        title="How should we track this goal?"
-        description="Qualitative goals focus on steady practice without forcing a percentage."
+        title="Progress update method"
+        description="Qualitative goals focus on steady practice without forcing numerical percentages."
       >
         <RadioGroup
           value={v.goalType}
@@ -120,24 +164,32 @@ export function GoalForm({ onSuccess, onCancel }: CreationFormProps) {
           className="grid gap-2.5 sm:grid-cols-2"
         >
           <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-surface p-3.5 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary-subtle/40">
-            <RadioGroupItem value="qualitative" id="goal-type-qual" className="mt-0.5" />
+            <RadioGroupItem
+              value="qualitative"
+              id="goal-type-qual"
+              className="mt-0.5"
+            />
             <span>
               <span className="block text-sm font-medium text-text-primary">
                 Qualitative practice
               </span>
               <span className="block text-xs text-text-secondary">
-                No forced numerical percentage
+                Reflected through notes and milestones
               </span>
             </span>
           </label>
           <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-surface p-3.5 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary-subtle/40">
-            <RadioGroupItem value="measurable" id="goal-type-meas" className="mt-0.5" />
+            <RadioGroupItem
+              value="measurable"
+              id="goal-type-meas"
+              className="mt-0.5"
+            />
             <span>
               <span className="block text-sm font-medium text-text-primary">
                 Measurable target
               </span>
               <span className="block text-xs text-text-secondary">
-                Track a concrete count or milestone
+                Track a concrete count or target
               </span>
             </span>
           </label>
@@ -182,6 +234,103 @@ export function GoalForm({ onSuccess, onCancel }: CreationFormProps) {
         />
       </FormSection>
 
+      <FormSection
+        title="Milestones & responsibilities"
+        description={
+          v.ownership === "shared"
+            ? "Assign each milestone to one person or share responsibility together — never a competition."
+            : "Break your goal into calm, concrete checkpoints."
+        }
+      >
+        <div className="space-y-2.5">
+          {v.milestones.map((ms, index) => {
+            const selectVal =
+              ms.responsibleMode === "user" && ms.responsibleUserId
+                ? `user:${ms.responsibleUserId}`
+                : "shared";
+
+            return (
+              <div
+                key={index}
+                className="flex flex-col gap-2 rounded-lg border border-border bg-background p-3 sm:flex-row sm:items-start"
+              >
+                <div className="flex-1">
+                  <InputField
+                    label={`Milestone ${index + 1}`}
+                    hideLabel
+                    placeholder="e.g. Research universities or prepare documents"
+                    value={ms.title}
+                    disabled={f.isPending}
+                    onChange={(e) =>
+                      updateMilestone(index, { title: e.target.value })
+                    }
+                  />
+                </div>
+
+                {v.ownership === "shared" ? (
+                  <div className="sm:w-52">
+                    <SelectField
+                      label={`Responsible for milestone ${index + 1}`}
+                      hideLabel
+                      value={selectVal}
+                      disabled={f.isPending}
+                      onValueChange={(next) => {
+                        if (next.startsWith("user:")) {
+                          updateMilestone(index, {
+                            responsibleMode: "user",
+                            responsibleUserId: next.slice(5),
+                          });
+                        } else {
+                          updateMilestone(index, {
+                            responsibleMode: "shared",
+                            responsibleUserId: "",
+                          });
+                        }
+                      }}
+                      options={milestoneResponsibilityOptions}
+                    />
+                  </div>
+                ) : null}
+
+                <IconButton
+                  label={`Remove milestone ${index + 1}`}
+                  disabled={f.isPending}
+                  onClick={() =>
+                    f.setValue(
+                      "milestones",
+                      v.milestones.filter((_, idx) => idx !== index),
+                    )
+                  }
+                >
+                  <X className="size-4" />
+                </IconButton>
+              </div>
+            );
+          })}
+
+          <AppButton
+            type="button"
+            variant="ghost"
+            size="sm"
+            leftIcon={<Plus />}
+            disabled={f.isPending}
+            onClick={() =>
+              f.setValue("milestones", [
+                ...v.milestones,
+                {
+                  title: "",
+                  responsibleMode: v.ownership === "shared" ? "shared" : "user",
+                  responsibleUserId:
+                    v.ownership === "shared" ? "" : (selfMember?.id ?? ""),
+                },
+              ])
+            }
+          >
+            Add milestone
+          </AppButton>
+        </div>
+      </FormSection>
+
       <FormSection title="Timeline & privacy">
         <div className="grid gap-4 sm:grid-cols-2">
           <DatePicker
@@ -208,14 +357,14 @@ export function GoalForm({ onSuccess, onCancel }: CreationFormProps) {
           value={v.ownership === "shared" ? "shared" : v.visibility}
           onChange={(next) => f.setValue("visibility", next)}
           lockedToShared={v.ownership === "shared"}
-          lockReason="Shared goals are visible to both partners in your workspace."
+          lockReason="Shared goals are visible to both partners and either of you can contribute updates."
           error={f.errors.visibility}
         />
       </FormSection>
 
       <OptionalSection
-        title="Milestones & initial status"
-        hint="Priority, status, health, and milestone checkpoints"
+        title="Priority, status & pace"
+        hint="Initial priority, status, and health"
       >
         <div className="grid gap-4 sm:grid-cols-3">
           <SelectField
@@ -238,18 +387,6 @@ export function GoalForm({ onSuccess, onCancel }: CreationFormProps) {
             onValueChange={f.onSelect("health")}
             options={HEALTH_OPTIONS}
             disabled={f.isPending}
-          />
-        </div>
-
-        <div className="pt-1">
-          <Label className="sr-only">Milestones</Label>
-          <StringListEditor
-            legend="Milestones"
-            itemLabel="Milestone"
-            addLabel="Add milestone"
-            placeholder="e.g. Confirm two academic references"
-            value={v.milestones}
-            onChange={(next) => f.setValue("milestones", next)}
           />
         </div>
       </OptionalSection>

@@ -5,6 +5,7 @@ import {
   optionalUuid,
   ownershipSchema,
   refineOwnershipVisibility,
+  uuidList,
   visibilitySchema,
 } from "@/features/quick-actions/schemas/shared";
 
@@ -25,6 +26,7 @@ export const savingsGoalSchema = z
     currency: currencyEnum,
     targetDate: optionalDate,
     ownership: ownershipSchema,
+    participantIds: uuidList,
     contributionArrangement: z.enum(["flexible", "equal", "proportional"]),
     projectId: optionalUuid,
     visibility: visibilitySchema,

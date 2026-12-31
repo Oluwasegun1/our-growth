@@ -1,20 +1,17 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, Clock, MapPin } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { LoadingState } from "@/components/shared/loading-state";
-import { VisibilityControl } from "@/components/shared/visibility-control";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { AppButton } from "@/components/ui/app-button";
 import { getWorkspaceSessionContext } from "@/features/auth/queries";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
-  ACTIVITY_TYPE_OPTIONS,
-  labelFor,
-} from "@/features/quick-actions/config/options";
+  CalendarActivitiesClient,
+  type CalendarActivityItemView,
+} from "@/features/activities/components/CalendarActivitiesClient";
 import type { VisibilityScope } from "@/types/domain";
 
 export const metadata: Metadata = {
@@ -23,12 +20,12 @@ export const metadata: Metadata = {
 
 async function CalendarListContent() {
   const ctx = await getWorkspaceSessionContext();
-  if (!ctx.workspace) {
+  if (!ctx.workspace || !ctx.userId) {
     return (
       <EmptyState
         icon={<CalendarDays />}
         title="No active workspace yet"
-        description="Complete setup to start scheduling activities."
+        description="Complete setup to start scheduling personal and shared activities."
         action={
           <AppButton asChild variant="outline">
             <Link href="/setup">Complete setup</Link>
@@ -39,21 +36,31 @@ async function CalendarListContent() {
   }
 
   const supabase = await createServerSupabaseClient();
-  const { data: activities } = await supabase
-    .from("activities")
-    .select("*")
-    .eq("workspace_id", ctx.workspace.id)
-    .order("activity_date", { ascending: true })
-    .order("start_time", { ascending: true });
+  const [activitiesRes, goalsRes, projectsRes] = await Promise.all([
+    supabase
+      .from("activities")
+      .select("*")
+      .eq("workspace_id", ctx.workspace.id)
+      .neq("status", "cancelled")
+      .order("activity_date", { ascending: true })
+      .order("start_time", { ascending: true }),
+    supabase
+      .from("goals")
+      .select("id, title")
+      .eq("workspace_id", ctx.workspace.id),
+    supabase
+      .from("projects")
+      .select("id, name")
+      .eq("workspace_id", ctx.workspace.id),
+  ]);
 
-  const items = activities ?? [];
-
-  if (items.length === 0) {
+  const rows = activitiesRes.data ?? [];
+  if (rows.length === 0) {
     return (
       <EmptyState
         icon={<CalendarDays />}
         title="Nothing scheduled yet"
-        description="Use Quick Actions (the Add button) to schedule a study block, walk, prayer meeting, or book talk."
+        description="Use Quick Actions (the Add button) to schedule a personal or shared study block, walk, prayer meeting, or book talk."
         action={
           <AppButton asChild variant="outline">
             <Link href="/dashboard">Return to Today</Link>
@@ -63,51 +70,41 @@ async function CalendarListContent() {
     );
   }
 
+  const goalById = new Map((goalsRes.data ?? []).map((g) => [g.id, g.title]));
+  const projById = new Map((projectsRes.data ?? []).map((p) => [p.id, p.name]));
+
+  const items: CalendarActivityItemView[] = rows.map((a) => ({
+    id: a.id,
+    title: a.title,
+    description: a.description,
+    notes: a.notes,
+    activityType: a.activity_type,
+    activityDate: a.activity_date,
+    startTime: a.start_time,
+    endTime: a.end_time,
+    location: a.location,
+    status: a.status,
+    visibility: a.visibility as VisibilityScope,
+    createdBy: a.created_by,
+    participantIds: a.participant_ids ?? [],
+    responsibleMode: a.responsible_mode,
+    responsibleUserId: a.responsible_user_id,
+    goalTitle: a.goal_id ? (goalById.get(a.goal_id) ?? null) : null,
+    projectName: a.project_id ? (projById.get(a.project_id) ?? null) : null,
+  }));
+
   return (
-    <div className="space-y-3">
-      {items.map((activity) => (
-        <Card key={activity.id}>
-          <CardContent className="space-y-2 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Badge variant="accent">
-                {labelFor(ACTIVITY_TYPE_OPTIONS, activity.activity_type)}
-              </Badge>
-              <VisibilityControl
-                value={activity.visibility as VisibilityScope}
-                readOnly
-              />
-            </div>
-            <h3 className="font-serif text-base font-medium text-text-primary">
-              {activity.title}
-            </h3>
-            {activity.description ? (
-              <p className="type-caption text-text-secondary">
-                {activity.description}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-text-secondary">
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarDays className="size-3.5 text-text-muted" aria-hidden="true" />
-                <span>{activity.activity_date}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <Clock className="size-3.5 text-text-muted" aria-hidden="true" />
-                <span>
-                  {activity.start_time.slice(0, 5)}
-                  {activity.end_time ? ` – ${activity.end_time.slice(0, 5)}` : ""}
-                </span>
-              </span>
-              {activity.location ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="size-3.5 text-text-muted" aria-hidden="true" />
-                  <span>{activity.location}</span>
-                </span>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
+    <CalendarActivitiesClient
+      currentUserId={ctx.userId}
+      members={ctx.members.map((m) => ({
+        userId: m.userId,
+        displayName: m.displayName,
+        initials: m.initials,
+        avatarUrl: m.avatarUrl,
+        isCurrentUser: m.isCurrentUser,
+      }))}
+      activities={items}
+    />
   );
 }
 
@@ -117,7 +114,7 @@ export default function CalendarPage() {
       <PageHeader
         eyebrow="Shared rhythm"
         title="Calendar"
-        description="Scheduled study blocks, walks, reading discussions, and quiet time at a glance."
+        description="Personal and shared study blocks, walks, reading discussions, and quiet time with clear responsibilities."
       />
       <Suspense fallback={<LoadingState rows={3} label="Loading activities" />}>
         <CalendarListContent />

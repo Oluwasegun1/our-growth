@@ -4,23 +4,26 @@ import { InputField } from "@/components/forms/input-field";
 import { SelectField } from "@/components/forms/select-field";
 import { TextAreaField } from "@/components/forms/textarea-field";
 import { DatePicker } from "@/components/forms/date-picker";
+import { PersonSelector } from "@/components/shared/person-selector";
 import { createReadingNoteAction } from "@/features/reading/actions";
 import { readingNoteSchema } from "@/features/reading/schemas";
 import {
   FormActions,
   FormError,
   OptionalSection,
-  ParticipantsField,
   RequiredNote,
   StringListEditor,
   VisibilityField,
 } from "@/features/quick-actions/components/form-fields";
 import { READING_KIND_OPTIONS } from "@/features/quick-actions/config/options";
 import { useCreationForm } from "@/features/quick-actions/hooks/use-creation-form";
+import { useMemberOptions } from "@/features/quick-actions/hooks/use-lookups";
 import { todayIsoDate } from "@/features/quick-actions/schemas/shared";
 import type { CreationFormProps } from "@/features/quick-actions/types/quick-actions";
 
 export function ReadingNoteForm({ onSuccess, onCancel }: CreationFormProps) {
+  const members = useMemberOptions();
+
   const f = useCreationForm({
     schema: readingNoteSchema,
     defaults: () => ({
@@ -31,9 +34,9 @@ export function ReadingNoteForm({ onSuccess, onCancel }: CreationFormProps) {
       title: "",
       content: "",
       whyItMatters: "",
-      questions: [],
+      questions: [] as string[],
       discussionDate: "",
-      participantIds: [],
+      participantIds: [] as string[],
       noteDate: todayIsoDate(),
       visibility: "shared" as const,
     }),
@@ -46,6 +49,7 @@ export function ReadingNoteForm({ onSuccess, onCancel }: CreationFormProps) {
   const v = f.values;
   const isDiscussion = v.kind === "discussion_topic";
   const isBookKind = v.kind === "book_note" || v.kind === "highlight";
+  const isShared = v.participantIds.length > 0 || v.visibility === "shared";
 
   return (
     <form onSubmit={f.handleSubmit} noValidate className="space-y-5">
@@ -58,6 +62,18 @@ export function ReadingNoteForm({ onSuccess, onCancel }: CreationFormProps) {
         onValueChange={f.onSelect("kind")}
         options={READING_KIND_OPTIONS}
         disabled={f.isPending}
+      />
+
+      <PersonSelector
+        members={members.data}
+        value={isShared ? "shared" : "personal"}
+        disabled={f.isPending}
+        onChange={(ownership, partnerIds) =>
+          f.patch({
+            participantIds: ownership === "shared" ? partnerIds : [],
+            visibility: ownership === "shared" ? "shared" : "private",
+          })
+        }
       />
 
       {isDiscussion ? (
@@ -168,28 +184,19 @@ export function ReadingNoteForm({ onSuccess, onCancel }: CreationFormProps) {
       )}
 
       <VisibilityField
-        value={v.participantIds.length > 0 ? "shared" : v.visibility}
+        value={isShared ? "shared" : v.visibility}
         onChange={(next) => f.setValue("visibility", next)}
-        lockedToShared={v.participantIds.length > 0}
-        lockReason="Notes with participants are shared with your partner."
+        lockedToShared={isShared}
+        lockReason="Shared notes and discussion topics are visible to both partners."
         error={f.errors.visibility}
       />
 
-      <OptionalSection title="Date & participants" hint="Optional details">
+      <OptionalSection title="Note date" hint="Defaults to today">
         <DatePicker
           label="Note date"
           value={v.noteDate}
           onValueChange={(d) => f.setValue("noteDate", d)}
           disabled={f.isPending}
-        />
-        <ParticipantsField
-          value={v.participantIds}
-          onChange={(ids) =>
-            f.patch({
-              participantIds: ids,
-              visibility: ids.length > 0 ? "shared" : v.visibility,
-            })
-          }
         />
       </OptionalSection>
 

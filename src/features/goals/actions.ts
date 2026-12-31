@@ -1,9 +1,9 @@
 "use server";
 
 import { goalSchema } from "@/features/goals/schemas";
+import { logWorkspaceActivityEvent } from "@/features/people/activity-log";
 import {
   blankToNull,
-  cleanList,
   numberOrNull,
 } from "@/features/quick-actions/schemas/shared";
 import {
@@ -16,12 +16,16 @@ export async function createGoalAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
   return runCreate(goalSchema, input, async (ctx, v) => {
+    const resolvedVisibility =
+      v.ownership === "shared" ? "shared" : v.visibility;
+
     const { data: goal, error } = await ctx.supabase
       .from("goals")
       .insert({
         workspace_id: ctx.workspaceId,
         created_by: ctx.userId,
         ownership: v.ownership,
+        participant_ids: v.ownership === "shared" ? v.participantIds : [],
         title: v.title,
         description: blankToNull(v.description),
         category: v.category,
@@ -35,7 +39,7 @@ export async function createGoalAction(
         priority: v.priority,
         status: v.status,
         health: v.health,
-        visibility: v.ownership === "shared" ? "shared" : v.visibility,
+        visibility: resolvedVisibility,
       })
       .select("id")
       .single();
@@ -47,15 +51,30 @@ export async function createGoalAction(
       };
     }
 
-    const milestones = cleanList(v.milestones);
-    if (milestones.length > 0) {
+    const cleanedMilestones = v.milestones
+      .map((m) => ({
+        title: m.title.trim(),
+        responsibleMode:
+          v.ownership === "shared" ? m.responsibleMode : ("user" as const),
+        responsibleUserId:
+          v.ownership === "shared"
+            ? m.responsibleMode === "user"
+              ? blankToNull(m.responsibleUserId) ?? ctx.userId
+              : null
+            : ctx.userId,
+      }))
+      .filter((m) => m.title.length > 0);
+
+    if (cleanedMilestones.length > 0) {
       const { error: mErr } = await ctx.supabase
         .from("goal_milestones")
         .insert(
-          milestones.map((title, position) => ({
+          cleanedMilestones.map((m, position) => ({
             goal_id: goal.id,
-            title,
+            title: m.title,
             position,
+            responsible_mode: m.responsibleMode,
+            responsible_user_id: m.responsibleUserId,
           })),
         );
       if (mErr) {
@@ -64,6 +83,18 @@ export async function createGoalAction(
           error: `Goal saved, but milestones failed: ${friendlyDbError(mErr.message)}`,
         };
       }
+    }
+
+    if (resolvedVisibility === "shared") {
+      await logWorkspaceActivityEvent({
+        supabase: ctx.supabase,
+        workspaceId: ctx.workspaceId,
+        actorId: ctx.userId,
+        eventType: "shared_goal_created",
+        entityType: "goal",
+        entityId: goal.id,
+        summary: `Created shared goal "${v.title}".`,
+      });
     }
 
     return { ok: true, data: { id: goal.id } };

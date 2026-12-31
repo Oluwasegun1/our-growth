@@ -111,10 +111,15 @@ export type Database = {
           goal_id: string | null
           id: string
           location: string | null
+          notes: string | null
           participant_ids: string[]
+          project_id: string | null
           recurrence: NonNullable<Json>
           reminder: string
+          responsible_mode: string
+          responsible_user_id: string | null
           start_time: string
+          status: string
           title: string
           updated_at: string
           visibility: string
@@ -131,10 +136,15 @@ export type Database = {
           goal_id?: string | null
           id?: string
           location?: string | null
+          notes?: string | null
           participant_ids?: string[]
+          project_id?: string | null
           recurrence?: NonNullable<Json>
           reminder?: string
+          responsible_mode?: string
+          responsible_user_id?: string | null
           start_time: string
+          status?: string
           title: string
           updated_at?: string
           visibility?: string
@@ -150,10 +160,15 @@ export type Database = {
           goal_id?: string | null
           id?: string
           location?: string | null
+          notes?: string | null
           participant_ids?: string[]
+          project_id?: string | null
           recurrence?: NonNullable<Json>
           reminder?: string
+          responsible_mode?: string
+          responsible_user_id?: string | null
           start_time?: string
+          status?: string
           title?: string
           updated_at?: string
           visibility?: string
@@ -175,6 +190,20 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "activities_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activities_responsible_user_id_fkey"
+            columns: ["responsible_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "activities_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
@@ -192,8 +221,12 @@ export type Database = {
           duration_minutes: number | null
           goal_id: string | null
           id: string
+          participant_ids: string[]
+          project_id: string | null
           recurrence: NonNullable<Json>
           reminder: string
+          responsible_mode: string
+          responsible_user_id: string | null
           scheduled_date: string
           scheduled_time: string | null
           status: string
@@ -211,8 +244,12 @@ export type Database = {
           duration_minutes?: number | null
           goal_id?: string | null
           id?: string
+          participant_ids?: string[]
+          project_id?: string | null
           recurrence?: NonNullable<Json>
           reminder?: string
+          responsible_mode?: string
+          responsible_user_id?: string | null
           scheduled_date: string
           scheduled_time?: string | null
           status?: string
@@ -229,8 +266,12 @@ export type Database = {
           duration_minutes?: number | null
           goal_id?: string | null
           id?: string
+          participant_ids?: string[]
+          project_id?: string | null
           recurrence?: NonNullable<Json>
           reminder?: string
+          responsible_mode?: string
+          responsible_user_id?: string | null
           scheduled_date?: string
           scheduled_time?: string | null
           status?: string
@@ -255,6 +296,20 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "commitments_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commitments_responsible_user_id_fkey"
+            columns: ["responsible_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "commitments_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
@@ -266,38 +321,64 @@ export type Database = {
       goal_milestones: {
         Row: {
           completed: boolean
+          completed_at: string | null
+          completed_by: string | null
           created_at: string
           due_date: string | null
           goal_id: string
           id: string
           position: number
+          responsible_mode: string
+          responsible_user_id: string | null
           title: string
         }
         ComputedFields: never
         Insert: {
           completed?: boolean
+          completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           due_date?: string | null
           goal_id: string
           id?: string
           position?: number
+          responsible_mode?: string
+          responsible_user_id?: string | null
           title: string
         }
         Update: {
           completed?: boolean
+          completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           due_date?: string | null
           goal_id?: string
           id?: string
           position?: number
+          responsible_mode?: string
+          responsible_user_id?: string | null
           title?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "goal_milestones_completed_by_fkey"
+            columns: ["completed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "goal_milestones_goal_id_fkey"
             columns: ["goal_id"]
             isOneToOne: false
             referencedRelation: "goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goal_milestones_responsible_user_id_fkey"
+            columns: ["responsible_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -314,6 +395,7 @@ export type Database = {
           health: string
           id: string
           ownership: string
+          participant_ids: string[]
           priority: string
           start_date: string | null
           status: string
@@ -337,6 +419,7 @@ export type Database = {
           health?: string
           id?: string
           ownership?: string
+          participant_ids?: string[]
           priority?: string
           start_date?: string | null
           status?: string
@@ -359,6 +442,7 @@ export type Database = {
           health?: string
           id?: string
           ownership?: string
+          participant_ids?: string[]
           priority?: string
           start_date?: string | null
           status?: string
@@ -453,10 +537,16 @@ export type Database = {
           active_workspace_id: string | null
           avatar_url: string | null
           created_at: string
+          default_visibility: string
           display_name: string
           email: string
           id: string
           initials: string
+          notify_partner_joined: boolean
+          notify_shared_activities: boolean
+          notify_shared_finance: boolean
+          notify_shared_goals: boolean
+          notify_weekly_review: boolean
           onboarding_completed_at: string | null
           timezone: string
           updated_at: string
@@ -466,10 +556,16 @@ export type Database = {
           active_workspace_id?: string | null
           avatar_url?: string | null
           created_at?: string
+          default_visibility?: string
           display_name?: string
           email: string
           id: string
           initials?: string
+          notify_partner_joined?: boolean
+          notify_shared_activities?: boolean
+          notify_shared_finance?: boolean
+          notify_shared_goals?: boolean
+          notify_weekly_review?: boolean
           onboarding_completed_at?: string | null
           timezone?: string
           updated_at?: string
@@ -478,10 +574,16 @@ export type Database = {
           active_workspace_id?: string | null
           avatar_url?: string | null
           created_at?: string
+          default_visibility?: string
           display_name?: string
           email?: string
           id?: string
           initials?: string
+          notify_partner_joined?: boolean
+          notify_shared_activities?: boolean
+          notify_shared_finance?: boolean
+          notify_shared_goals?: boolean
+          notify_weekly_review?: boolean
           onboarding_completed_at?: string | null
           timezone?: string
           updated_at?: string
@@ -527,6 +629,87 @@ export type Database = {
           },
         ]
       }
+      project_items: {
+        Row: {
+          completed: boolean
+          completed_at: string | null
+          created_at: string
+          created_by: string
+          due_date: string | null
+          id: string
+          kind: string
+          position: number
+          project_id: string
+          responsible_mode: string
+          responsible_user_id: string | null
+          title: string
+          updated_at: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed?: boolean
+          completed_at?: string | null
+          created_at?: string
+          created_by: string
+          due_date?: string | null
+          id?: string
+          kind?: string
+          position?: number
+          project_id: string
+          responsible_mode?: string
+          responsible_user_id?: string | null
+          title: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          completed?: boolean
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string
+          due_date?: string | null
+          id?: string
+          kind?: string
+          position?: number
+          project_id?: string
+          responsible_mode?: string
+          responsible_user_id?: string | null
+          title?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_items_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_items_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_items_responsible_user_id_fkey"
+            columns: ["responsible_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_items_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           category: string
@@ -537,6 +720,7 @@ export type Database = {
           id: string
           kind: string
           name: string
+          notes: string | null
           participant_ids: string[]
           start_date: string | null
           status: string
@@ -555,6 +739,7 @@ export type Database = {
           id?: string
           kind?: string
           name: string
+          notes?: string | null
           participant_ids?: string[]
           start_date?: string | null
           status?: string
@@ -572,6 +757,7 @@ export type Database = {
           id?: string
           kind?: string
           name?: string
+          notes?: string | null
           participant_ids?: string[]
           start_date?: string | null
           status?: string
@@ -748,7 +934,9 @@ export type Database = {
           id: string
           name: string
           ownership: string
+          participant_ids: string[]
           project_id: string | null
+          status: string
           target_amount: number
           target_date: string | null
           updated_at: string
@@ -765,7 +953,9 @@ export type Database = {
           id?: string
           name: string
           ownership?: string
+          participant_ids?: string[]
           project_id?: string | null
+          status?: string
           target_amount: number
           target_date?: string | null
           updated_at?: string
@@ -781,7 +971,9 @@ export type Database = {
           id?: string
           name?: string
           ownership?: string
+          participant_ids?: string[]
           project_id?: string | null
+          status?: string
           target_amount?: number
           target_date?: string | null
           updated_at?: string
@@ -805,6 +997,97 @@ export type Database = {
           },
           {
             foreignKeyName: "savings_goals_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      savings_transactions: {
+        Row: {
+          amount: number
+          confirmation_status: string
+          confirmed_at: string | null
+          confirmed_by: string | null
+          contributor_id: string
+          created_at: string
+          description: string | null
+          entry_type: string
+          id: string
+          recorded_by: string
+          reference: string | null
+          savings_goal_id: string
+          transaction_date: string
+          updated_at: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          confirmation_status?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          contributor_id: string
+          created_at?: string
+          description?: string | null
+          entry_type?: string
+          id?: string
+          recorded_by: string
+          reference?: string | null
+          savings_goal_id: string
+          transaction_date?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          amount?: number
+          confirmation_status?: string
+          confirmed_at?: string | null
+          confirmed_by?: string | null
+          contributor_id?: string
+          created_at?: string
+          description?: string | null
+          entry_type?: string
+          id?: string
+          recorded_by?: string
+          reference?: string | null
+          savings_goal_id?: string
+          transaction_date?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "savings_transactions_confirmed_by_fkey"
+            columns: ["confirmed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "savings_transactions_contributor_id_fkey"
+            columns: ["contributor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "savings_transactions_recorded_by_fkey"
+            columns: ["recorded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "savings_transactions_savings_goal_id_fkey"
+            columns: ["savings_goal_id"]
+            isOneToOne: false
+            referencedRelation: "savings_goals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "savings_transactions_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -876,18 +1159,73 @@ export type Database = {
           },
         ]
       }
+      workspace_activity_events: {
+        Row: {
+          actor_id: string
+          created_at: string
+          entity_id: string | null
+          entity_type: string
+          event_type: string
+          id: number
+          metadata: NonNullable<Json>
+          summary: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          created_at?: string
+          entity_id?: string | null
+          entity_type: string
+          event_type: string
+          id?: never
+          metadata?: NonNullable<Json>
+          summary: string
+          workspace_id: string
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string
+          event_type?: string
+          id?: never
+          metadata?: NonNullable<Json>
+          summary?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_activity_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_activity_events_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_invitations: {
         Row: {
           accepted_at: string | null
           accepted_by: string | null
+          code_hint: string
           created_at: string
           expires_at: string
           id: string
-          invite_code: string
           invited_by: string
           invited_email: string
+          last_sent_at: string
           personal_note: string | null
+          resent_count: number
           status: string
+          token_hash: string
           updated_at: string
           workspace_id: string
         }
@@ -895,28 +1233,34 @@ export type Database = {
         Insert: {
           accepted_at?: string | null
           accepted_by?: string | null
+          code_hint: string
           created_at?: string
           expires_at?: string
           id?: string
-          invite_code: string
           invited_by: string
           invited_email: string
+          last_sent_at?: string
           personal_note?: string | null
+          resent_count?: number
           status?: string
+          token_hash: string
           updated_at?: string
           workspace_id: string
         }
         Update: {
           accepted_at?: string | null
           accepted_by?: string | null
+          code_hint?: string
           created_at?: string
           expires_at?: string
           id?: string
-          invite_code?: string
           invited_by?: string
           invited_email?: string
+          last_sent_at?: string
           personal_note?: string | null
+          resent_count?: number
           status?: string
+          token_hash?: string
           updated_at?: string
           workspace_id?: string
         }
@@ -948,7 +1292,9 @@ export type Database = {
         Row: {
           id: number
           joined_at: string
+          left_at: string | null
           role: string
+          status: string
           user_id: string
           workspace_id: string
         }
@@ -956,14 +1302,18 @@ export type Database = {
         Insert: {
           id?: never
           joined_at?: string
+          left_at?: string | null
           role?: string
+          status?: string
           user_id: string
           workspace_id: string
         }
         Update: {
           id?: never
           joined_at?: string
+          left_at?: string | null
           role?: string
+          status?: string
           user_id?: string
           workspace_id?: string
         }
@@ -986,28 +1336,34 @@ export type Database = {
       }
       workspaces: {
         Row: {
+          closed_at: string | null
           created_at: string
           created_by: string
           id: string
           max_members: number
           name: string
+          status: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          closed_at?: string | null
           created_at?: string
           created_by: string
           id?: string
           max_members?: number
           name: string
+          status?: string
           updated_at?: string
         }
         Update: {
+          closed_at?: string | null
           created_at?: string
           created_by?: string
           id?: string
           max_members?: number
           name?: string
+          status?: string
           updated_at?: string
         }
         Relationships: []
@@ -1020,7 +1376,7 @@ export type Database = {
       accept_workspace_invitation: {
         Args: {
           p_display_name?: string
-          p_invite_code: string
+          p_invite_token: string
           p_timezone?: string
         }
         Returns: string

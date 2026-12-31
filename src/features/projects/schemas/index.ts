@@ -1,20 +1,23 @@
 import { z } from "zod";
 import {
   optionalDate,
+  ownershipSchema,
   refineDateOrder,
-  refineParticipantsVisibility,
+  refineOwnershipVisibility,
   uuidList,
   visibilitySchema,
 } from "@/features/quick-actions/schemas/shared";
 
 export const projectSchema = z
   .object({
+    ownership: ownershipSchema,
     name: z
       .string()
       .trim()
       .min(2, "Give this project a name.")
       .max(140),
     description: z.string().trim().max(2000),
+    notes: z.string().trim().max(10000),
     category: z.enum([
       "home",
       "travel",
@@ -28,11 +31,14 @@ export const projectSchema = z
     targetDate: optionalDate,
     participantIds: uuidList,
     linkedGoalIds: uuidList,
+    linkedSavingsGoalIds: uuidList,
+    milestones: z.array(z.string().max(160)),
+    tasks: z.array(z.string().max(160)),
     status: z.enum(["planning", "active", "on_hold"]),
     visibility: visibilitySchema,
   })
   .superRefine((v, ctx) => {
-    refineParticipantsVisibility(v, ctx);
+    refineOwnershipVisibility(v, ctx);
     refineDateOrder(
       v.startDate,
       v.targetDate,

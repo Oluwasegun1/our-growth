@@ -3,22 +3,27 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Compass, Plus } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
-import { SectionHeader } from "@/components/shared/section-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { LoadingState } from "@/components/shared/loading-state";
-import { GoalCard } from "@/components/shared/goal-card";
 import { AppButton } from "@/components/ui/app-button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { VisibilityControl } from "@/components/shared/visibility-control";
 import { getWorkspaceSessionContext } from "@/features/auth/queries";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   CATEGORY_OPTIONS,
-  PROJECT_CATEGORY_OPTIONS,
   labelFor,
 } from "@/features/quick-actions/config/options";
-import type { GoalDomain, HealthState, ItemStatus, VisibilityScope } from "@/types/domain";
+import {
+  GoalsCollaborationList,
+  type GoalCollaborationItemView,
+  type GoalMemberView,
+  type GoalMilestoneItemView,
+} from "@/features/goals/components/GoalsCollaborationList";
+import type {
+  GoalDomain,
+  HealthState,
+  ItemStatus,
+  VisibilityScope,
+} from "@/types/domain";
 
 export const metadata: Metadata = {
   title: "Goals",
@@ -43,7 +48,7 @@ function mapGoalDomain(category: string): GoalDomain {
 
 async function GoalsListContent() {
   const ctx = await getWorkspaceSessionContext();
-  if (!ctx.workspace) {
+  if (!ctx.workspace || !ctx.userId) {
     return (
       <EmptyState
         icon={<Compass />}
@@ -59,29 +64,35 @@ async function GoalsListContent() {
   }
 
   const supabase = await createServerSupabaseClient();
-  const [goalsRes, savingsRes, projectsRes] = await Promise.all([
+  const [goalsRes, milestonesRes, savingsRes, projectsRes] = await Promise.all([
     supabase
       .from("goals")
       .select("*")
       .eq("workspace_id", ctx.workspace.id)
+      .neq("status", "cancelled")
       .order("created_at", { ascending: false }),
+    supabase
+      .from("goal_milestones")
+      .select("*")
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true }),
     supabase
       .from("savings_goals")
-      .select("*")
+      .select("id", { count: "exact", head: true })
       .eq("workspace_id", ctx.workspace.id)
-      .order("created_at", { ascending: false }),
+      .neq("status", "cancelled"),
     supabase
       .from("projects")
-      .select("*")
+      .select("id", { count: "exact", head: true })
       .eq("workspace_id", ctx.workspace.id)
-      .order("created_at", { ascending: false }),
+      .neq("status", "cancelled"),
   ]);
 
-  const goals = goalsRes.data ?? [];
-  const savings = savingsRes.data ?? [];
-  const projects = projectsRes.data ?? [];
+  const goalRows = goalsRes.data ?? [];
+  const projectsCount = projectsRes.count ?? 0;
+  const savingsCount = savingsRes.count ?? 0;
 
-  if (goals.length === 0 && savings.length === 0 && projects.length === 0) {
+  if (goalRows.length === 0 && projectsCount === 0 && savingsCount === 0) {
     return (
       <EmptyState
         icon={<Compass />}
@@ -96,146 +107,82 @@ async function GoalsListContent() {
     );
   }
 
+  const milestonesByGoal = new Map<string, GoalMilestoneItemView[]>();
+  for (const ms of milestonesRes.data ?? []) {
+    const arr = milestonesByGoal.get(ms.goal_id) ?? [];
+    arr.push({
+      id: ms.id,
+      title: ms.title,
+      completed: ms.completed,
+      targetDate: ms.due_date,
+      responsibleMode: ms.responsible_mode,
+      responsibleUserId: ms.responsible_user_id,
+    });
+    milestonesByGoal.set(ms.goal_id, arr);
+  }
+
+  const members: GoalMemberView[] = ctx.members.map((m) => ({
+    userId: m.userId,
+    displayName: m.displayName,
+    initials: m.initials,
+    avatarUrl: m.avatarUrl,
+    isCurrentUser: m.isCurrentUser,
+  }));
+  const partner = members.find((m) => !m.isCurrentUser) ?? null;
+
+  const goals: GoalCollaborationItemView[] = goalRows.map((goal) => {
+    const milestones = milestonesByGoal.get(goal.id) ?? [];
+    const measurableProgress =
+      goal.goal_type === "measurable" &&
+      goal.target_value &&
+      goal.target_value > 0
+        ? Math.min(
+            100,
+            Math.round((goal.current_value / goal.target_value) * 100),
+          )
+        : undefined;
+
+    const isShared =
+      goal.ownership === "shared" || goal.visibility === "shared";
+
+    return {
+      id: goal.id,
+      title: goal.title,
+      domain: mapGoalDomain(goal.category),
+      summary:
+        goal.description ||
+        goal.desired_outcome ||
+        labelFor(CATEGORY_OPTIONS, goal.category),
+      progress: measurableProgress,
+      status: goal.status as ItemStatus,
+      visibility: goal.visibility as VisibilityScope,
+      health: goal.health as HealthState,
+      ownership: goal.ownership === "shared" ? "shared" : "personal",
+      ownerLabel: isShared
+        ? partner
+          ? `Shared · You & ${partner.displayName}`
+          : "Shared goal"
+        : "Personal goal",
+      targetLabel: goal.target_date
+        ? `Target: ${goal.target_date}`
+        : goal.goal_type === "measurable" && goal.target_value
+          ? `${goal.current_value} / ${goal.target_value} ${goal.unit ?? ""}`.trim()
+          : "Ongoing practice",
+      createdBy: goal.created_by,
+      participantIds: goal.participant_ids ?? [],
+      milestones,
+    };
+  });
+
   return (
-    <div className="space-y-8">
-      {goals.length > 0 ? (
-        <section className="space-y-4">
-          <SectionHeader
-            title="Goals"
-            badge={<Badge variant="outline">{goals.length}</Badge>}
-          />
-          <div className="space-y-4">
-            {goals.map((goal) => {
-              const progress =
-                goal.goal_type === "measurable" &&
-                goal.target_value &&
-                goal.target_value > 0
-                  ? Math.min(
-                      100,
-                      Math.round((goal.current_value / goal.target_value) * 100),
-                    )
-                  : undefined;
-
-              return (
-                <GoalCard
-                  key={goal.id}
-                  goal={{
-                    id: goal.id,
-                    title: goal.title,
-                    domain: mapGoalDomain(goal.category),
-                    summary:
-                      goal.description ||
-                      goal.desired_outcome ||
-                      labelFor(CATEGORY_OPTIONS, goal.category),
-                    progress,
-                    status: goal.status as ItemStatus,
-                    visibility: goal.visibility as VisibilityScope,
-                    health: goal.health as HealthState,
-                    ownerLabel:
-                      goal.ownership === "shared"
-                        ? "Shared goal"
-                        : "Personal goal",
-                    targetLabel: goal.target_date
-                      ? `Target: ${goal.target_date}`
-                      : goal.goal_type === "measurable" && goal.target_value
-                        ? `${goal.current_value} / ${goal.target_value} ${goal.unit ?? ""}`.trim()
-                        : "Ongoing practice",
-                  }}
-                />
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {savings.length > 0 ? (
-        <section className="space-y-4">
-          <SectionHeader
-            title="Savings goals"
-            badge={<Badge variant="outline">{savings.length}</Badge>}
-            action={
-              <AppButton asChild variant="ghost" size="sm">
-                <Link href="/new/savings">Add savings goal</Link>
-              </AppButton>
-            }
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            {savings.map((item) => (
-              <Card key={item.id}>
-                <CardContent className="space-y-2 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="accent">
-                      {item.ownership === "shared" ? "Shared" : "Personal"}
-                    </Badge>
-                    <VisibilityControl
-                      value={item.visibility as VisibilityScope}
-                      readOnly
-                    />
-                  </div>
-                  <h3 className="font-serif text-base font-medium text-text-primary">
-                    {item.name}
-                  </h3>
-                  <p className="text-sm font-medium tabular-nums text-primary">
-                    {item.currency} {Number(item.target_amount).toLocaleString()}
-                  </p>
-                  {item.target_date ? (
-                    <p className="type-caption text-text-muted">
-                      Target: {item.target_date}
-                    </p>
-                  ) : null}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {projects.length > 0 ? (
-        <section className="space-y-4">
-          <SectionHeader
-            title="Shared projects & wedding plans"
-            badge={<Badge variant="outline">{projects.length}</Badge>}
-            action={
-              <AppButton asChild variant="ghost" size="sm">
-                <Link href="/new/project">Add project</Link>
-              </AppButton>
-            }
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            {projects.map((proj) => (
-              <Card key={proj.id}>
-                <CardContent className="space-y-2 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="primary">
-                      {proj.kind === "wedding"
-                        ? "Wedding plan"
-                        : labelFor(PROJECT_CATEGORY_OPTIONS, proj.category)}
-                    </Badge>
-                    <VisibilityControl
-                      value={proj.visibility as VisibilityScope}
-                      readOnly
-                    />
-                  </div>
-                  <h3 className="font-serif text-base font-medium text-text-primary">
-                    {proj.name}
-                  </h3>
-                  {proj.description ? (
-                    <p className="type-caption text-text-secondary">
-                      {proj.description}
-                    </p>
-                  ) : null}
-                  {proj.target_date ? (
-                    <p className="type-caption text-text-muted">
-                      Target: {proj.target_date}
-                    </p>
-                  ) : null}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </section>
-      ) : null}
-    </div>
+    <GoalsCollaborationList
+      currentUserId={ctx.userId}
+      members={members}
+      partner={partner}
+      goals={goals}
+      projectsCount={projectsCount}
+      savingsCount={savingsCount}
+    />
   );
 }
 
@@ -245,7 +192,7 @@ export default function GoalsPage() {
       <PageHeader
         eyebrow="Long-term direction"
         title="Goals"
-        description="Personal and shared milestones across spiritual life, Master's studies, reading, savings, and projects."
+        description="Personal and shared milestones across spiritual life, Master's studies, reading, and shared growth."
         actions={
           <AppButton asChild size="sm" leftIcon={<Plus />}>
             <Link href="/new/goal">New goal</Link>

@@ -227,6 +227,9 @@ export function CommitmentRow({
               size="xs"
               disabled={disabled}
             />
+            {commitment.responsibilityLabel ? (
+              <span>{commitment.responsibilityLabel}</span>
+            ) : null}
           </span>
         </div>
       </div>

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HeartHandshake, MailCheck } from "lucide-react";
+import { HeartHandshake, MailCheck, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
   acceptInvitationAction,
@@ -278,6 +278,18 @@ export function AcceptInvitationForm({
         </CardHeader>
 
         <CardContent className="space-y-4">
+          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-subtle p-3.5 text-xs leading-relaxed text-text-secondary">
+            <ShieldCheck
+              className="mt-0.5 size-4 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+            <span>
+              Joining connects you to <strong>{preview.workspaceName}</strong>{" "}
+              so you can collaborate on shared goals, activities, projects, and
+              savings plans. Your personal private records always stay private.
+            </span>
+          </div>
+
           {preview.personalNote ? (
             <blockquote className="rounded-lg border border-border bg-surface-subtle px-4 py-3 font-serif text-[16px] italic leading-relaxed text-text-primary">
               &ldquo;{preview.personalNote}&rdquo;

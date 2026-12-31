@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Plus, Settings } from "lucide-react";
+import { FolderKanban, Plus, Settings, Users } from "lucide-react";
 import { BrandMark } from "@/components/layout/brand-mark";
 import { PRIMARY_NAV_ITEMS } from "@/components/layout/nav-items";
 import { NavigationItem } from "@/components/navigation/navigation-item";
@@ -16,6 +16,8 @@ interface MobileNavProps {
 
 export function MobileTopBar() {
   const pathname = usePathname();
+  const isPlans = pathname.startsWith("/plans");
+  const isPeople = pathname.startsWith("/people");
   const isSettings = pathname.startsWith("/settings");
 
   return (
@@ -26,7 +28,33 @@ export function MobileTopBar() {
       >
         <BrandMark />
       </Link>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-0.5">
+        <Link
+          href="/plans"
+          aria-label="Plans and savings"
+          aria-current={isPlans ? "page" : undefined}
+          className={cn(
+            "inline-flex size-11 items-center justify-center rounded-md transition-colors duration-[160ms] focus-visible:outline-2 focus-visible:outline-ring",
+            isPlans
+              ? "bg-primary-subtle text-primary"
+              : "text-text-secondary hover:bg-surface-subtle hover:text-text-primary",
+          )}
+        >
+          <FolderKanban className="size-4" aria-hidden="true" />
+        </Link>
+        <Link
+          href="/people"
+          aria-label="People and workspace"
+          aria-current={isPeople ? "page" : undefined}
+          className={cn(
+            "inline-flex size-11 items-center justify-center rounded-md transition-colors duration-[160ms] focus-visible:outline-2 focus-visible:outline-ring",
+            isPeople
+              ? "bg-primary-subtle text-primary"
+              : "text-text-secondary hover:bg-surface-subtle hover:text-text-primary",
+          )}
+        >
+          <Users className="size-4" aria-hidden="true" />
+        </Link>
         <ThemeToggle />
         <Link
           href="/settings"
@@ -51,7 +79,6 @@ export function MobileBottomNav({ onOpenQuickAdd }: MobileNavProps) {
 
   return (
     <>
-      {/* Prominent mobile Add action */}
       <div className="fixed bottom-20 right-4 z-40 md:hidden">
         <button
           type="button"
@@ -64,7 +91,6 @@ export function MobileBottomNav({ onOpenQuickAdd }: MobileNavProps) {
         </button>
       </div>
 
-      {/* Five-item bottom navigation */}
       <nav
         aria-label="Mobile navigation"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/98 px-2 pb-[env(safe-area-inset-bottom)] md:hidden"
