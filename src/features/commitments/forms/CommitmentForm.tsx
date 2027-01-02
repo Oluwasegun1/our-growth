@@ -108,22 +108,125 @@ export function CommitmentForm({ onSuccess, onCancel }: CreationFormProps) {
         disabled={f.isPending}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <DatePicker
-          label="Scheduled date"
-          value={v.scheduledDate}
-          onValueChange={(d) => f.setValue("scheduledDate", d)}
-          error={f.errors.scheduledDate}
-          disabled={f.isPending}
-        />
-        <InputField
-          label="Time"
-          optional
-          type="time"
-          value={v.scheduledTime}
-          onChange={f.onInput("scheduledTime")}
-          error={f.errors.scheduledTime}
-          disabled={f.isPending}
+      <div className="space-y-3 rounded-lg border border-border bg-surface-subtle/35 p-3.5">
+        <div className="space-y-1">
+          <span className="text-sm font-medium text-text-primary">
+            Schedule &amp; frequency
+          </span>
+          <p className="type-caption text-text-secondary">
+            Set a single-day task, an everyday commitment (resets fresh each new
+            day), or a task for the week or month.
+          </p>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Quick schedule presets"
+          className="flex flex-wrap gap-1.5"
+        >
+          {(
+            [
+              {
+                label: "Single day",
+                active: v.recurrenceType === "once",
+                apply: () =>
+                  f.patch({
+                    recurrenceType: "once",
+                    recurrenceHorizon: "ongoing",
+                  }),
+              },
+              {
+                label: "Everyday (Daily)",
+                active:
+                  v.recurrenceType === "daily" &&
+                  v.recurrenceHorizon === "ongoing",
+                apply: () =>
+                  f.patch({
+                    recurrenceType: "daily",
+                    recurrenceHorizon: "ongoing",
+                  }),
+              },
+              {
+                label: "Task for a week",
+                active: v.recurrenceType === "week_task",
+                apply: () =>
+                  f.patch({
+                    recurrenceType: "week_task",
+                    recurrenceHorizon: "1_week",
+                  }),
+              },
+              {
+                label: "Task for a month",
+                active: v.recurrenceType === "month_task",
+                apply: () =>
+                  f.patch({
+                    recurrenceType: "month_task",
+                    recurrenceHorizon: "1_month",
+                  }),
+              },
+              {
+                label: "Weekly",
+                active: v.recurrenceType === "weekly",
+                apply: () =>
+                  f.patch({
+                    recurrenceType: "weekly",
+                    recurrenceHorizon: "ongoing",
+                  }),
+              },
+              {
+                label: "Monthly",
+                active: v.recurrenceType === "monthly",
+                apply: () =>
+                  f.patch({
+                    recurrenceType: "monthly",
+                    recurrenceHorizon: "ongoing",
+                  }),
+              },
+            ] as const
+          ).map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              disabled={f.isPending}
+              aria-pressed={preset.active}
+              onClick={preset.apply}
+              className={
+                preset.active
+                  ? "inline-flex min-h-8 items-center rounded-full border border-primary bg-primary-subtle px-3 py-1 text-xs font-medium text-primary cursor-pointer"
+                  : "inline-flex min-h-8 items-center rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-text-secondary hover:border-border-strong hover:text-text-primary cursor-pointer"
+              }
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <DatePicker
+            label={
+              v.recurrenceType === "once" ? "Scheduled date" : "Start date"
+            }
+            value={v.scheduledDate}
+            onValueChange={(d) => f.setValue("scheduledDate", d)}
+            error={f.errors.scheduledDate}
+            disabled={f.isPending}
+          />
+          <InputField
+            label="Time"
+            optional
+            type="time"
+            value={v.scheduledTime}
+            onChange={f.onInput("scheduledTime")}
+            error={f.errors.scheduledTime}
+            disabled={f.isPending}
+          />
+        </div>
+
+        <RecurrenceField
+          value={v}
+          onChange={f.patch}
+          errors={f.errors}
+          label="Schedule cadence"
         />
       </div>
 
@@ -134,8 +237,6 @@ export function CommitmentForm({ onSuccess, onCancel }: CreationFormProps) {
         options={CATEGORY_OPTIONS}
         disabled={f.isPending}
       />
-
-      <RecurrenceField value={v} onChange={f.patch} errors={f.errors} />
 
       <VisibilityField
         value={v.ownership === "shared" ? "shared" : v.visibility}

@@ -47,7 +47,7 @@ export async function createActivityAction(
         responsible_user_id: resolvedResponsibleUserId,
         goal_id: blankToNull(v.goalId),
         project_id: blankToNull(v.projectId),
-        recurrence: toRecurrence(v),
+        recurrence: toRecurrence(v, v.activityDate),
         reminder: v.reminder,
         visibility: resolvedVisibility,
       })

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addDaysIso, addMonthsClampedIso } from "@/lib/recurrence";
 import type { Json } from "@/types/database";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,6 +62,8 @@ export const recurrenceShape = {
   recurrenceType: z.enum([
     "once",
     "daily",
+    "week_task",
+    "month_task",
     "weekdays",
     "weekly",
     "fortnightly",
@@ -71,6 +74,8 @@ export const recurrenceShape = {
   weekdays: z.array(z.number().int().min(0).max(6)),
   intervalEvery: z.string(),
   intervalUnit: z.enum(["day", "week", "month"]),
+  recurrenceHorizon: z.enum(["ongoing", "1_week", "1_month", "until_date"]),
+  recurrenceUntil: optionalDate,
 };
 
 export interface RecurrenceValues {
@@ -78,6 +83,8 @@ export interface RecurrenceValues {
   weekdays: number[];
   intervalEvery: string;
   intervalUnit: "day" | "week" | "month";
+  recurrenceHorizon: "ongoing" | "1_week" | "1_month" | "until_date";
+  recurrenceUntil: string;
 }
 
 export const RECURRENCE_DEFAULTS: RecurrenceValues = {
@@ -85,9 +92,14 @@ export const RECURRENCE_DEFAULTS: RecurrenceValues = {
   weekdays: [],
   intervalEvery: "2",
   intervalUnit: "week",
+  recurrenceHorizon: "ongoing",
+  recurrenceUntil: "",
 };
 
-export function refineRecurrence(v: RecurrenceValues, ctx: z.RefinementCtx) {
+export function refineRecurrence(
+  v: RecurrenceValues & { scheduledDate?: string; activityDate?: string },
+  ctx: z.RefinementCtx,
+) {
   if (v.recurrenceType === "weekdays" && v.weekdays.length === 0) {
     ctx.addIssue({
       code: "custom",
@@ -102,6 +114,22 @@ export function refineRecurrence(v: RecurrenceValues, ctx: z.RefinementCtx) {
         code: "custom",
         path: ["intervalEvery"],
         message: "Enter a whole number between 1 and 365.",
+      });
+    }
+  }
+  if (v.recurrenceType !== "once" && v.recurrenceHorizon === "until_date") {
+    const startIso = v.scheduledDate || v.activityDate || "";
+    if (!v.recurrenceUntil) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["recurrenceUntil"],
+        message: "Choose an end date.",
+      });
+    } else if (startIso && v.recurrenceUntil < startIso) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["recurrenceUntil"],
+        message: "End date must be on or after the start date.",
       });
     }
   }
@@ -145,19 +173,36 @@ export function refineDateOrder(
   }
 }
 
-export function toRecurrence(v: RecurrenceValues): NonNullable<Json> {
-  switch (v.recurrenceType) {
-    case "weekdays":
-      return { type: "weekdays", days: [...v.weekdays].sort() };
-    case "interval":
-      return {
-        type: "interval",
-        every: Number(v.intervalEvery),
-        unit: v.intervalUnit,
-      };
-    default:
-      return { type: v.recurrenceType };
+export function toRecurrence(
+  v: RecurrenceValues,
+  startDateIso?: string,
+): NonNullable<Json> {
+  if (v.recurrenceType === "once") {
+    return { type: "once" };
   }
+
+  let until: string | undefined;
+  if (v.recurrenceHorizon === "until_date" && v.recurrenceUntil) {
+    until = v.recurrenceUntil;
+  } else if (v.recurrenceHorizon === "1_week" && startDateIso) {
+    until = addDaysIso(startDateIso, 6);
+  } else if (v.recurrenceHorizon === "1_month" && startDateIso) {
+    until = addDaysIso(addMonthsClampedIso(startDateIso, 1), -1);
+  }
+
+  const base: Record<string, Json> = { type: v.recurrenceType };
+  if (until) {
+    base.until = until;
+  }
+
+  if (v.recurrenceType === "weekdays") {
+    base.days = [...v.weekdays].sort();
+  } else if (v.recurrenceType === "interval") {
+    base.every = Number(v.intervalEvery);
+    base.unit = v.intervalUnit;
+  }
+
+  return base;
 }
 
 export function blankToNull(value: string | undefined): string | null {

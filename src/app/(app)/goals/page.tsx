@@ -18,6 +18,10 @@ import {
   type GoalMemberView,
   type GoalMilestoneItemView,
 } from "@/features/goals/components/GoalsCollaborationList";
+import {
+  computeGoalProgress,
+  formatGoalTargetLabel,
+} from "@/features/goals/progress";
 import type {
   GoalDomain,
   HealthState,
@@ -132,15 +136,18 @@ async function GoalsListContent() {
 
   const goals: GoalCollaborationItemView[] = goalRows.map((goal) => {
     const milestones = milestonesByGoal.get(goal.id) ?? [];
-    const measurableProgress =
-      goal.goal_type === "measurable" &&
-      goal.target_value &&
-      goal.target_value > 0
-        ? Math.min(
-            100,
-            Math.round((goal.current_value / goal.target_value) * 100),
-          )
-        : undefined;
+    const goalType =
+      goal.goal_type === "measurable" ? "measurable" : "qualitative";
+    const currentValue = Number(goal.current_value) || 0;
+    const targetValue =
+      goal.target_value !== null ? Number(goal.target_value) : null;
+    const progress = computeGoalProgress({
+      goalType,
+      currentValue,
+      targetValue,
+      status: goal.status,
+      milestones,
+    });
 
     const isShared =
       goal.ownership === "shared" || goal.visibility === "shared";
@@ -153,7 +160,12 @@ async function GoalsListContent() {
         goal.description ||
         goal.desired_outcome ||
         labelFor(CATEGORY_OPTIONS, goal.category),
-      progress: measurableProgress,
+      goalType,
+      currentValue,
+      targetValue,
+      unit: goal.unit,
+      targetDate: goal.target_date,
+      progress,
       status: goal.status as ItemStatus,
       visibility: goal.visibility as VisibilityScope,
       health: goal.health as HealthState,
@@ -163,11 +175,15 @@ async function GoalsListContent() {
           ? `Shared · You & ${partner.displayName}`
           : "Shared goal"
         : "Personal goal",
-      targetLabel: goal.target_date
-        ? `Target: ${goal.target_date}`
-        : goal.goal_type === "measurable" && goal.target_value
-          ? `${goal.current_value} / ${goal.target_value} ${goal.unit ?? ""}`.trim()
-          : "Ongoing practice",
+      targetLabel: formatGoalTargetLabel({
+        goalType,
+        currentValue,
+        targetValue,
+        unit: goal.unit,
+        targetDateLabel: goal.target_date
+          ? `Target: ${goal.target_date}`
+          : null,
+      }),
       createdBy: goal.created_by,
       participantIds: goal.participant_ids ?? [],
       milestones,

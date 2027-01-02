@@ -34,14 +34,23 @@ export const REMINDER_OPTIONS: readonly SelectOption[] = [
 ];
 
 export const RECURRENCE_OPTIONS: readonly SelectOption[] = [
-  { value: "once", label: "One-time" },
-  { value: "daily", label: "Daily" },
+  { value: "once", label: "Single day (one-time)" },
+  { value: "daily", label: "Everyday (Daily)" },
+  { value: "week_task", label: "Task for a week (7-day window)" },
+  { value: "month_task", label: "Task for a month (1-month window)" },
   { value: "weekdays", label: "Selected weekdays" },
-  { value: "weekly", label: "Weekly" },
-  { value: "fortnightly", label: "Fortnightly" },
-  { value: "monthly", label: "Monthly" },
+  { value: "weekly", label: "Weekly (same day each week)" },
+  { value: "fortnightly", label: "Fortnightly (every 2 weeks)" },
+  { value: "monthly", label: "Monthly (same date each month)" },
   { value: "quarterly", label: "Quarterly" },
   { value: "interval", label: "Every N days, weeks or months" },
+];
+
+export const RECURRENCE_HORIZON_OPTIONS: readonly SelectOption[] = [
+  { value: "ongoing", label: "Ongoing (every new day / cycle)" },
+  { value: "1_week", label: "For 1 week (7 days)" },
+  { value: "1_month", label: "For 1 month" },
+  { value: "until_date", label: "Until a specific end date" },
 ];
 
 export const INTERVAL_UNIT_OPTIONS: readonly SelectOption[] = [

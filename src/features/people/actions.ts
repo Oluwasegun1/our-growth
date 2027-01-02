@@ -184,14 +184,36 @@ export async function toggleGoalMilestoneAction(
     };
   }
 
-  if (completed) {
-    const { data: goal } = await supabase
+  const [{ data: goal }, { data: allMilestones }] = await Promise.all([
+    supabase
       .from("goals")
-      .select("id, title, visibility")
+      .select("id, title, visibility, goal_type, status")
       .eq("id", ms.goal_id)
-      .maybeSingle();
+      .maybeSingle(),
+    supabase
+      .from("goal_milestones")
+      .select("id, completed")
+      .eq("goal_id", ms.goal_id),
+  ]);
 
-    if (goal?.visibility === "shared") {
+  if (goal) {
+    const milestonesList = allMilestones ?? [];
+    const totalCount = milestonesList.length;
+    const completedCount = milestonesList.filter((m) => m.completed).length;
+
+    const goalPatch: { status?: string; current_value?: number } = {};
+    if (completed && goal.status === "not_started") {
+      goalPatch.status = "in_progress";
+    }
+    if (goal.goal_type === "qualitative" && totalCount > 0) {
+      goalPatch.current_value = Math.round((completedCount / totalCount) * 100);
+    }
+
+    if (Object.keys(goalPatch).length > 0) {
+      await supabase.from("goals").update(goalPatch).eq("id", goal.id);
+    }
+
+    if (completed && goal.visibility === "shared") {
       await logWorkspaceActivityEvent({
         supabase,
         workspaceId,

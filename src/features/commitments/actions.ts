@@ -41,7 +41,7 @@ export async function createCommitmentAction(
         scheduled_date: v.scheduledDate,
         scheduled_time: blankToNull(v.scheduledTime),
         duration_minutes: numberOrNull(v.durationMinutes),
-        recurrence: toRecurrence(v),
+        recurrence: toRecurrence(v, v.scheduledDate),
         reminder: v.reminder,
         visibility: resolvedVisibility,
       })

@@ -57,6 +57,7 @@ export interface CommitmentPreview {
   title: string;
   domain: GoalDomain;
   timeLabel?: string;
+  scheduleLabel?: string;
   status: CommitmentStatus;
   visibility: VisibilityScope;
   ownerInitials: string;

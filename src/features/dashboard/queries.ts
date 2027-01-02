@@ -1,8 +1,16 @@
 import { getWorkspaceSessionContext } from "@/features/auth/queries";
+import {
+  computeGoalProgress,
+  formatGoalTargetLabel,
+} from "@/features/goals/progress";
+import {
+  encodeCommitmentInstanceId,
+  matchRecurrenceOnDate,
+  resolveCommitmentStatusForOccurrence,
+} from "@/lib/recurrence";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type {
   CommitmentPreview,
-  CommitmentStatus,
   GoalDomain,
   GoalPreview,
   HealthState,
@@ -234,8 +242,8 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
         .from("commitments")
         .select("*")
         .eq("workspace_id", ctx.workspace.id)
-        .gte("scheduled_date", mondayIso)
         .lte("scheduled_date", sundayIso)
+        .or(`scheduled_date.gte.${mondayIso},recurrence->>type.neq.once`)
         .order("scheduled_time", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: true }),
       supabase
@@ -244,15 +252,16 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
         .eq("workspace_id", ctx.workspace.id)
         .in("status", ["not_started", "in_progress"])
         .order("created_at", { ascending: false })
-        .limit(5),
+        .limit(20),
       supabase
         .from("activities")
         .select("*")
         .eq("workspace_id", ctx.workspace.id)
-        .gte("activity_date", todayIso)
+        .neq("status", "cancelled")
+        .or(`activity_date.gte.${todayIso},recurrence->>type.neq.once`)
         .order("activity_date", { ascending: true })
         .order("start_time", { ascending: true })
-        .limit(5),
+        .limit(40),
       supabase
         .from("reflections")
         .select("*")
@@ -264,23 +273,63 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
         .limit(10),
     ]);
 
-  const weekCommitments = commitmentsRes.data ?? [];
+  const rawCommitments = commitmentsRes.data ?? [];
   const activeGoalRows = goalsRes.data ?? [];
   const activityRows = activitiesRes.data ?? [];
   const reflectionRows = reflectionsRes.data ?? [];
+
+  // Personal items belong to their creator; shared items assigned solely to the other partner stay in shared views rather than cluttering this user's personal checklist
+  const relevantCommitments = rawCommitments.filter((c) => {
+    if (
+      c.visibility === "shared" &&
+      c.responsible_mode === "user" &&
+      c.responsible_user_id &&
+      c.responsible_user_id !== ctx.userId
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   // Map goal IDs -> titles for commitment / activity links
   const goalTitleById = new Map<string, string>(
     activeGoalRows.map((g) => [g.id, g.title]),
   );
 
-  // Build week strip and weekly overview from real commitments & reflections
+  // Build week strip and weekly overview from real commitments (including recurring & period spans) & reflections
   const weekStrip: WeekDaySummary[] = WEEKDAY_SHORT.map((dayLabel, i) => {
     const isoDate = addDaysToIso(mondayIso, i);
-    const dayItems = weekCommitments.filter((c) => c.scheduled_date === isoDate);
-    const completedCount = dayItems.filter(
-      (c) => c.status === "completed",
-    ).length;
+    let plannedCount = 0;
+    let completedCount = 0;
+
+    for (const c of relevantCommitments) {
+      const match = matchRecurrenceOnDate(
+        c.scheduled_date,
+        c.recurrence,
+        isoDate,
+      );
+      if (!match) continue;
+
+      if (match.isPeriodSpan) {
+        // Count week/month span tasks once in the week strip (on Today when active this week, otherwise on period start)
+        const todayInSpan =
+          todayIso >= match.periodStartIso && todayIso <= match.periodEndIso;
+        const representativeDay = todayInSpan ? todayIso : match.periodStartIso;
+        if (isoDate !== representativeDay) continue;
+      }
+
+      plannedCount += 1;
+      const occStatus = resolveCommitmentStatusForOccurrence(
+        c.status,
+        c.scheduled_date,
+        c.recurrence,
+        match.occurrenceKey,
+      );
+      if (occStatus === "completed") {
+        completedCount += 1;
+      }
+    }
+
     const hasSharedReflection = reflectionRows.some(
       (r) => r.reflection_date === isoDate && r.visibility === "shared",
     );
@@ -290,7 +339,7 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
       dateNumber: Number(isoDate.slice(8, 10)),
       isoDate,
       isToday: isoDate === todayIso,
-      plannedCount: dayItems.length,
+      plannedCount,
       completedCount,
       hasSharedReflection,
     };
@@ -302,21 +351,27 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
     completed: d.completedCount,
   }));
 
-  const todayCommitments: CommitmentPreview[] = weekCommitments
-    .filter((c) => {
-      if (c.scheduled_date !== todayIso) return false;
-      // Personal items belong to their creator; shared items assigned solely to the other partner stay in shared views rather than cluttering this user's personal checklist
-      if (
-        c.visibility === "shared" &&
-        c.responsible_mode === "user" &&
-        c.responsible_user_id &&
-        c.responsible_user_id !== ctx.userId
-      ) {
-        return false;
-      }
-      return true;
-    })
-    .map((c) => {
+  const totalWeekPlanned = weekStrip.reduce(
+    (sum, d) => sum + d.plannedCount,
+    0,
+  );
+
+  const todayCommitments: CommitmentPreview[] = relevantCommitments.flatMap(
+    (c) => {
+      const match = matchRecurrenceOnDate(
+        c.scheduled_date,
+        c.recurrence,
+        todayIso,
+      );
+      if (!match) return [];
+
+      const occStatus = resolveCommitmentStatusForOccurrence(
+        c.status,
+        c.scheduled_date,
+        c.recurrence,
+        match.occurrenceKey,
+      );
+
       const assignee = c.responsible_user_id
         ? memberById.get(c.responsible_user_id)
         : memberById.get(c.created_by);
@@ -331,26 +386,36 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
             : (assignee?.displayName ?? "Shared")
         : "Just you";
 
-      return {
-        id: c.id,
-        title: c.title,
-        domain: mapDomain(c.category),
-        timeLabel: c.scheduled_time ? c.scheduled_time.slice(0, 5) : undefined,
-        status: c.status as CommitmentStatus,
-        visibility: c.visibility as VisibilityScope,
-        ownerInitials: assignee?.initials ?? "OG",
-        responsibilityLabel,
-        isShared,
-        linkedGoalTitle: c.goal_id ? goalTitleById.get(c.goal_id) : undefined,
-        note: c.description ?? undefined,
-      };
-    });
+      return [
+        {
+          id: encodeCommitmentInstanceId(c.id, todayIso),
+          title: c.title,
+          domain: mapDomain(c.category),
+          timeLabel: c.scheduled_time
+            ? c.scheduled_time.slice(0, 5)
+            : undefined,
+          scheduleLabel: match.scheduleLabel || undefined,
+          status: occStatus,
+          visibility: c.visibility as VisibilityScope,
+          ownerInitials: assignee?.initials ?? "OG",
+          responsibilityLabel,
+          isShared,
+          linkedGoalTitle: c.goal_id ? goalTitleById.get(c.goal_id) : undefined,
+          note: c.description ?? undefined,
+        },
+      ];
+    },
+  );
 
   const activeGoals: GoalPreview[] = activeGoalRows.slice(0, 3).map((g) => {
-    const progress =
-      g.goal_type === "measurable" && g.target_value && g.target_value > 0
-        ? Math.min(100, Math.round((g.current_value / g.target_value) * 100))
-        : undefined;
+    const currentValue = Number(g.current_value) || 0;
+    const targetValue = g.target_value !== null ? Number(g.target_value) : null;
+    const progress = computeGoalProgress({
+      goalType: g.goal_type,
+      currentValue,
+      targetValue,
+      status: g.status,
+    });
 
     return {
       id: g.id,
@@ -370,21 +435,56 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
             ? `Shared · You & ${ctx.partner.displayName}`
             : "Shared goal"
           : "Personal goal",
-      targetLabel: g.target_date
-        ? `Target: ${formatMonthDay(g.target_date)}`
-        : g.goal_type === "measurable" && g.target_value
-          ? `${g.current_value} / ${g.target_value} ${g.unit ?? ""}`.trim()
-          : "Ongoing practice",
+      targetLabel: formatGoalTargetLabel({
+        goalType: g.goal_type,
+        currentValue,
+        targetValue,
+        unit: g.unit,
+        targetDateLabel: g.target_date
+          ? `Target: ${formatMonthDay(g.target_date)}`
+          : null,
+      }),
     };
   });
 
-  const upcomingActivities: UpcomingActivityPreview[] = activityRows
-    .filter((a) => {
-      if (a.status === "cancelled") return false;
-      // On Today, highlight activities involving current user or shared responsibility (plus any upcoming shared events)
-      return true;
-    })
-    .map((a) => {
+  // Expand one-time upcoming activities + next occurrence of recurring activities in the coming 30 days
+  const expandedUpcoming: {
+    row: (typeof activityRows)[number];
+    occurrenceDate: string;
+  }[] = [];
+
+  for (const a of activityRows) {
+    if (a.status === "cancelled") continue;
+    if (a.activity_date >= todayIso) {
+      const directMatch = matchRecurrenceOnDate(
+        a.activity_date,
+        a.recurrence,
+        a.activity_date,
+      );
+      if (directMatch) {
+        expandedUpcoming.push({ row: a, occurrenceDate: a.activity_date });
+        continue;
+      }
+    }
+    for (let offset = 0; offset <= 31; offset += 1) {
+      const candidateIso = addDaysToIso(todayIso, offset);
+      if (matchRecurrenceOnDate(a.activity_date, a.recurrence, candidateIso)) {
+        expandedUpcoming.push({ row: a, occurrenceDate: candidateIso });
+        break;
+      }
+    }
+  }
+
+  expandedUpcoming.sort((x, y) => {
+    if (x.occurrenceDate !== y.occurrenceDate) {
+      return x.occurrenceDate.localeCompare(y.occurrenceDate);
+    }
+    return x.row.start_time.localeCompare(y.row.start_time);
+  });
+
+  const upcomingActivities: UpcomingActivityPreview[] = expandedUpcoming
+    .slice(0, 5)
+    .map(({ row: a, occurrenceDate }) => {
       const isShared = a.visibility === "shared";
       const assigneeName = a.responsible_user_id
         ? memberById.get(a.responsible_user_id)?.displayName
@@ -399,14 +499,14 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
             : (assigneeName ?? "Personal");
 
       return {
-        id: a.id,
+        id: `${a.id}::${occurrenceDate}`,
         title: a.title,
         dateLabel:
-          a.activity_date === todayIso
+          occurrenceDate === todayIso
             ? "Today"
-            : a.activity_date === tomorrowIso
+            : occurrenceDate === tomorrowIso
               ? "Tomorrow"
-              : formatShortDate(a.activity_date),
+              : formatShortDate(occurrenceDate),
         timeLabel: a.start_time.slice(0, 5),
         domain: mapActivityDomain(a.activity_type),
         visibility: a.visibility as VisibilityScope,
@@ -451,7 +551,7 @@ export async function getDashboardLiveData(): Promise<DashboardLiveData> {
     activeGoals,
     upcomingActivities,
     weeklyOverview,
-    totalWeekCommitments: weekCommitments.length,
+    totalWeekCommitments: totalWeekPlanned,
     weekReflections,
   };
 }

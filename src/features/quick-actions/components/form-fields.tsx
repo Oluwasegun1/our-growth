@@ -5,6 +5,7 @@ import { ChevronDown, Plus, X } from "lucide-react";
 import { AppButton } from "@/components/ui/app-button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Checkbox } from "@/components/forms/checkbox";
+import { DatePicker } from "@/components/forms/date-picker";
 import { InputField } from "@/components/forms/input-field";
 import { SelectField } from "@/components/forms/select-field";
 import { Label } from "@/components/ui/label";
@@ -13,6 +14,7 @@ import { VisibilityControl } from "@/components/shared/visibility-control";
 import { cn } from "@/lib/utils";
 import {
   INTERVAL_UNIT_OPTIONS,
+  RECURRENCE_HORIZON_OPTIONS,
   RECURRENCE_OPTIONS,
   WEEKDAY_LABELS,
 } from "@/features/quick-actions/config/options";
@@ -384,7 +386,11 @@ export function RecurrenceField({
 }: {
   value: RecurrenceValues;
   onChange: (patch: Partial<RecurrenceValues>) => void;
-  errors: { weekdays?: string; intervalEvery?: string };
+  errors: {
+    weekdays?: string;
+    intervalEvery?: string;
+    recurrenceUntil?: string;
+  };
   label?: string;
 }) {
   return (
@@ -392,9 +398,19 @@ export function RecurrenceField({
       <SelectField
         label={label}
         value={value.recurrenceType}
-        onValueChange={(v) =>
-          onChange({ recurrenceType: v as RecurrenceValues["recurrenceType"] })
-        }
+        onValueChange={(v) => {
+          const nextType = v as RecurrenceValues["recurrenceType"];
+          const defaultHorizon =
+            nextType === "week_task"
+              ? "1_week"
+              : nextType === "month_task"
+                ? "1_month"
+                : value.recurrenceHorizon;
+          onChange({
+            recurrenceType: nextType,
+            recurrenceHorizon: defaultHorizon,
+          });
+        }}
         options={RECURRENCE_OPTIONS}
       />
       {value.recurrenceType === "weekdays" ? (
@@ -424,6 +440,29 @@ export function RecurrenceField({
             }
             options={INTERVAL_UNIT_OPTIONS}
           />
+        </div>
+      ) : null}
+      {value.recurrenceType !== "once" ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField
+            label="Run duration"
+            value={value.recurrenceHorizon}
+            onValueChange={(v) =>
+              onChange({
+                recurrenceHorizon:
+                  v as RecurrenceValues["recurrenceHorizon"],
+              })
+            }
+            options={RECURRENCE_HORIZON_OPTIONS}
+          />
+          {value.recurrenceHorizon === "until_date" ? (
+            <DatePicker
+              label="End date"
+              value={value.recurrenceUntil}
+              onValueChange={(d) => onChange({ recurrenceUntil: d })}
+              error={errors.recurrenceUntil}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>

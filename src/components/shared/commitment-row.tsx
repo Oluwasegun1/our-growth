@@ -12,6 +12,7 @@ import {
   Loader2,
   Lock,
   MoreHorizontal,
+  Repeat,
   Users,
 } from "lucide-react";
 import {
@@ -163,7 +164,13 @@ export function CommitmentRow({
           >
             {commitment.title}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {commitment.scheduleLabel ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary-subtle/75 px-2 py-0.5 text-[11px] font-medium text-primary">
+                <Repeat className="size-2.5 shrink-0" aria-hidden="true" />
+                <span>{commitment.scheduleLabel}</span>
+              </span>
+            ) : null}
             {commitment.timeLabel ? (
               <span className="shrink-0 text-xs tabular-nums text-text-secondary">
                 {commitment.timeLabel}
